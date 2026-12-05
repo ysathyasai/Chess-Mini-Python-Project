@@ -1,0 +1,120 @@
+import io
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import chess
+import chess.pgn
+
+from chess_game import describe_outcome, generate_pgn, get_move
+
+
+def play(board, moves):
+    for move in moves.split():
+        board.push_san(move)
+    return board
+
+
+class TerminalChessTests(unittest.TestCase):
+    def assert_pgn_roundtrip(self, pgn, board, result):
+        headers, movetext = pgn.split("\n\n", 1)
+        self.assertIn(f'[Result "{result}"]', headers)
+        self.assertRegex(headers, r'\[Date "\d{4}\.\d{2}\.\d{2}"\]')
+        self.assertEqual(movetext.split()[-1], result)
+        game = chess.pgn.read_game(io.StringIO(pgn))
+        self.assertEqual(game.errors, [])
+        self.assertEqual(game.end().board().fen(), board.fen())
+        self.assertEqual(list(game.mainline_moves()), board.move_stack)
+        return game
+
+    def test_checkmate_for_either_color(self):
+        for moves, result, winner in (
+            ("f3 e5 g4 Qh4#", "0-1", "Black"),
+            ("e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#", "1-0", "White"),
+        ):
+            with self.subTest(winner=winner):
+                board = play(chess.Board(), moves)
+                self.assertIn(f"{winner} wins!", describe_outcome(board.outcome()))
+                self.assert_pgn_roundtrip(generate_pgn(board, "One", "Two"), board, result)
+
+    def test_75_move_draw_while_black_is_to_move(self):
+        board = play(chess.Board("7k/8/8/8/8/8/R7/K7 w - - 149 76"), "Ra3")
+        self.assertEqual(board.outcome().termination, chess.Termination.SEVENTYFIVE_MOVES)
+        self.assertIn("75-move", describe_outcome(board.outcome()))
+        self.assert_pgn_roundtrip(generate_pgn(board, "One", "Two"), board, "1/2-1/2")
+
+    def test_fivefold_but_not_threefold_is_automatic(self):
+        board = chess.Board()
+        cycle = "Nf3 Nf6 Ng1 Ng8"
+        for _ in range(2):
+            play(board, cycle)
+        self.assertTrue(board.can_claim_threefold_repetition())
+        self.assertIsNone(board.outcome())
+        self.assert_pgn_roundtrip(generate_pgn(board, "", "Two"), board, "*")
+        for _ in range(2):
+            play(board, cycle)
+        self.assertEqual(board.outcome().termination, chess.Termination.FIVEFOLD_REPETITION)
+        self.assertIn("fivefold", describe_outcome(board.outcome()))
+        self.assert_pgn_roundtrip(generate_pgn(board, "One", "Two"), board, "1/2-1/2")
+
+    def test_stalemate_and_insufficient_material(self):
+        for fen, reason in (
+            ("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", chess.Termination.STALEMATE),
+            ("7k/8/8/8/8/8/8/K7 w - - 0 1", chess.Termination.INSUFFICIENT_MATERIAL),
+        ):
+            with self.subTest(reason=reason):
+                board = chess.Board(fen)
+                self.assertEqual(board.outcome().termination, reason)
+                self.assert_pgn_roundtrip(generate_pgn(board, "One", "Two"), board, "1/2-1/2")
+
+    def test_promotion_uses_the_piece_specified_in_the_move(self):
+        board = chess.Board("7k/P7/8/8/8/8/8/K7 w - - 0 1")
+        with patch("builtins.input", return_value="a8=N") as read:
+            board.push(get_move(board))
+        read.assert_called_once()
+        self.assertEqual(board.piece_at(chess.A8), chess.Piece(chess.KNIGHT, chess.WHITE))
+        self.assert_pgn_roundtrip(generate_pgn(board, "One", "Two"), board, "1/2-1/2")
+
+    def test_bad_and_null_moves_and_undo(self):
+        board = chess.Board()
+        with patch("builtins.input", side_effect=["undo", "--", "e5", "e4"]), patch("sys.stdout", new=io.StringIO()) as printed:
+            board.push(get_move(board))
+        self.assertIn("No moves to undo", printed.getvalue())
+        self.assertEqual(printed.getvalue().count("Invalid or illegal move"), 2)
+        with patch("builtins.input", return_value="U"), patch("sys.stdout", new=io.StringIO()):
+            self.assertIsNone(get_move(board))
+        self.assertEqual(board.fen(), chess.STARTING_FEN)
+
+    def test_terminal_match_saves_real_pgn_with_unicode_name(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        with TemporaryDirectory() as folder:
+            completed = subprocess.run(
+                [sys.executable, str(script)],
+                input="\nవైట్\nBlack\nf3\ne5\ng4\nQh4#\n Y \n",
+                encoding="utf-8", capture_output=True, cwd=folder, timeout=10,
+                env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertIn("Checkmate! Black wins!", completed.stdout)
+            self.assertEqual(completed.stderr, "")
+            saved, = (Path(folder) / "Chess_PGN").glob("*.pgn")
+            board = play(chess.Board(), "f3 e5 g4 Qh4#")
+            game = self.assert_pgn_roundtrip(saved.read_text(encoding="utf-8"), board, "0-1")
+            self.assertEqual(game.headers["White"], "వైట్")
+
+    def test_quit_aliases_and_closed_input_exit_cleanly(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        for command in ("Q\n", "e\n", "exit\n", ""):
+            with self.subTest(command=command), TemporaryDirectory() as folder:
+                completed = subprocess.run(
+                    [sys.executable, str(script)], input=f"\nOne\nTwo\n{command}",
+                    text=True, capture_output=True, cwd=folder, timeout=10,
+                )
+                self.assertEqual(completed.returncode, 0)
+                self.assertEqual(completed.stderr, "")
+                self.assertIn("Game exited", completed.stdout)
+                self.assertFalse((Path(folder) / "Chess_PGN").exists())
