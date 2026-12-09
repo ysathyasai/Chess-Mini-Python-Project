@@ -24,7 +24,7 @@ python chess_game.py
 
 ## Play
 
-Enter moves in standard algebraic notation: `e4`, `Nf3`, `Nxf6`, `O-O` or `e8=Q`. White moves first.
+Enter moves in standard algebraic notation: `e4`, `Nf3`, `Nxf6`, `O-O` or `e8=Q`. White moves first. If you are unsure how to write a move, type `moves` and copy its notation from the list. For example, `Ndf3` specifies the knight on the d-file when both knights could reach f3.
 
 | Command | Action |
 | --- | --- |
@@ -33,6 +33,7 @@ Enter moves in standard algebraic notation: `e4`, `Nf3`, `Nxf6`, `O-O` or `e8=Q`
 | `u`, `undo` | Undo one move and return the turn to that player |
 | `c`, `clear` | Redraw the board |
 | `save` | Export the moves played so far and keep playing |
+| `moves` | List legal moves in notation you can type back in |
 | `claim` | Claim a draw based on the current position |
 | `q`, `e`, `exit` | Quit without writing another file |
 
