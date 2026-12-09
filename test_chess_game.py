@@ -4,19 +4,30 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from contextlib import contextmanager
 import unittest
 from unittest.mock import patch
 
 import chess
 import chess.pgn
 
-from chess_game import describe_outcome, generate_pgn, get_move
+from chess_game import describe_outcome, generate_pgn, get_move, main
 
 
 def play(board, moves):
     for move in moves.split():
         board.push_san(move)
     return board
+
+
+@contextmanager
+def temporary_working_directory(folder):
+    original = os.getcwd()
+    os.chdir(folder)
+    try:
+        yield
+    finally:
+        os.chdir(original)
 
 
 class TerminalChessTests(unittest.TestCase):
@@ -100,6 +111,8 @@ class TerminalChessTests(unittest.TestCase):
             )
             self.assertEqual(completed.returncode, 0, completed.stderr)
             self.assertIn("Checkmate! Black wins!", completed.stdout)
+            self.assertIn('[White "వైట్"]', completed.stdout)
+            self.assertNotIn("PGN preview unavailable", completed.stdout)
             self.assertEqual(completed.stderr, "")
             saved, = (Path(folder) / "Chess_PGN").glob("*.pgn")
             board = play(chess.Board(), "f3 e5 g4 Qh4#")
@@ -193,3 +206,27 @@ class TerminalChessTests(unittest.TestCase):
         self.assertEqual(board.turn, chess.BLACK)
         self.assertIsNone(board.outcome())
         self.assert_pgn_roundtrip(generate_pgn(board, "One", "Two", outcome=outcome), board, "1/2-1/2")
+
+
+    def test_legacy_stdout_keeps_save_prompt_and_preserves_unicode_in_pgn(self):
+        board = play(chess.Board(), "f3 e5 g4 Qh4#")
+        for answer in ("y", "n"):
+            with self.subTest(answer=answer), TemporaryDirectory() as folder, temporary_working_directory(folder):
+                choices = ["", "వైట్", "Black", "f3", "e5", "g4", "Qh4#", answer]
+                with io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict", write_through=True) as stdout:
+                    with patch("sys.stdout", stdout), patch("builtins.input", side_effect=choices) as read:
+                        main()
+                    output = stdout.buffer.getvalue().decode("cp1252")
+
+                self.assertEqual(read.call_count, len(choices))
+                self.assertIn("Would you like to save this game?", read.call_args.args[0])
+                self.assertIn("Checkmate! Black wins!", output)
+                self.assertIn("PGN preview unavailable", output)
+                self.assertIn("Game Over.", output)
+                saved = list(Path("Chess_PGN").glob("*.pgn"))
+                if answer == "y":
+                    self.assertEqual(len(saved), 1)
+                    game = self.assert_pgn_roundtrip(saved[0].read_text(encoding="utf-8"), board, "0-1")
+                    self.assertEqual(game.headers["White"], "వైట్")
+                else:
+                    self.assertFalse(saved)

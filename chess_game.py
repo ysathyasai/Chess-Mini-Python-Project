@@ -57,7 +57,10 @@ def main():
     print(f"\n{describe_outcome(outcome)}\n")
     pgn = generate_pgn(board, white_player, black_player, outcome=outcome)
     print("\nPGN for the game:\n")
-    print(pgn)
+    try:
+        print(pgn)
+    except UnicodeEncodeError:
+        print("PGN preview unavailable: this terminal cannot display all characters. You can still save the full game.")
 
     if input("\nWould you like to save this game? (y/n): ").strip().lower() == "y":
         report_pgn_save(pgn)

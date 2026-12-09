@@ -38,7 +38,7 @@ Enter moves in standard algebraic notation: `e4`, `Nf3`, `Nxf6`, `O-O` or `e8=Q`
 
 The game ends automatically on checkmate, stalemate, insufficient material, fivefold repetition, or 75 moves without a pawn move or capture. If the current position has already occurred three times, or both players have completed 50 moves since the last capture or pawn move, the player to move can type `claim` to end the game as a draw. The CLI does not support claims based on a move you have not played yet ([FIDE Articles 9.2–9.3](https://handbook.fide.com/chapter/E012023)).
 
-Type `save` at a move prompt to write a snapshot under `Chess_PGN/`. Its PGN result is `*` (unfinished), and the same player still moves next. After a finished game, enter `y` to save its final result. Quitting or closing stdin does not save automatically.
+Type `save` at a move prompt to write a snapshot under `Chess_PGN/`. Its PGN result is `*` (unfinished), and the same player still moves next. After a finished game, enter `y` to save its final result. If the terminal cannot display a player name, the PGN preview may be skipped, but saving still preserves the name in UTF-8. Quitting or closing stdin does not save automatically.
 
 ## Verify
 
