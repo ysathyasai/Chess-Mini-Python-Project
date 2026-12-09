@@ -35,12 +35,16 @@ def main():
     display_instructions()
 
     board = chess.Board()
+
+    def save_snapshot():
+        report_pgn_save(generate_pgn(board, white_player, black_player))
+
     redraw = False
     while (outcome := board.outcome()) is None:
         display_board(board, clear=redraw)
         redraw = True
         print(f"\nCurrent turn: {'White' if board.turn else 'Black'}")
-        move = get_move(board)
+        move = get_move(board, on_save=save_snapshot)
         if move is not None:
             board.push(move)
 
@@ -51,12 +55,7 @@ def main():
     print(pgn)
 
     if input("\nWould you like to save this game? (y/n): ").strip().lower() == "y":
-        try:
-            path = save_pgn(pgn)
-        except OSError as error:
-            print(f"\nCould not save the game: {error}\n", file=sys.stderr)
-        else:
-            print(f"\nGame saved to '{path}'.\n")
+        report_pgn_save(pgn)
     print("\nGame Over. Thanks for playing!\n")
 
 
@@ -81,6 +80,7 @@ def display_help_menu():
     print("i / ins / instructions    Show chess notation help")
     print("u / undo                  Undo the last move")
     print("c / clear                 Redraw the board")
+    print("save                      Save current moves as PGN and keep playing")
     print("q / e / exit              Quit without saving\n")
 
 
@@ -95,7 +95,7 @@ def display_board(board, *, clear=True):
     print("   a b c d e f g h")
 
 
-def get_move(board):
+def get_move(board, *, on_save=None):
     """Return a legal move, or None if undo changed whose turn it is."""
     while True:
         move_input = input("\nEnter your move: ").strip()
@@ -113,6 +113,8 @@ def get_move(board):
         elif command in {"exit", "q", "e"}:
             print("\nGame exited. Thanks for playing!\n")
             raise SystemExit(0)
+        elif command == "save" and on_save is not None:
+            on_save()
         elif command in {"c", "clear"}:
             display_board(board)
         else:
@@ -136,6 +138,15 @@ def generate_pgn(board, white_player, black_player):
     for color, name in (("White", white_player), ("Black", black_player)):
         game.headers[color] = " ".join(name.split()).replace('"', '”').replace("\\", "/") or "?"
     return str(game)
+
+
+def report_pgn_save(pgn):
+    try:
+        path = save_pgn(pgn)
+    except OSError as error:
+        print(f"\nCould not save the game: {error}\n", file=sys.stderr)
+    else:
+        print(f"\nGame saved to '{path}'.\n")
 
 
 def save_pgn(pgn):

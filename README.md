@@ -32,9 +32,10 @@ Enter moves in standard algebraic notation: `e4`, `Nf3`, `Nxf6`, `O-O` or `e8=Q`
 | `i`, `ins`, `instructions` | Show notation examples |
 | `u`, `undo` | Undo one move and return the turn to that player |
 | `c`, `clear` | Redraw the board |
-| `q`, `e`, `exit` | Quit without saving |
+| `save` | Export the moves played so far and keep playing |
+| `q`, `e`, `exit` | Quit without writing another file |
 
-The game ends automatically on checkmate, stalemate, insufficient material, fivefold repetition, or 75 moves without a pawn move or capture. The CLI does not offer threefold-repetition or 50-move draw claims. At the end, enter `y` to save a replayable `.pgn` file under `Chess_PGN/`.
+The game ends automatically on checkmate, stalemate, insufficient material, fivefold repetition, or 75 moves without a pawn move or capture. The CLI does not offer threefold-repetition or 50-move draw claims. Type `save` at a move prompt to write a snapshot under `Chess_PGN/`. Its PGN result is `*` (unfinished), and the same player still moves next. After a finished game, enter `y` to save its final result. Quitting or closing stdin does not save automatically.
 
 ## Verify
 
@@ -42,4 +43,4 @@ The game ends automatically on checkmate, stalemate, insufficient material, five
 python -m unittest -v
 ```
 
-The tests cover game outcomes, legal promotion, undo, and replay of a PGN saved by the terminal app.
+The tests cover game outcomes, legal promotion, undo, and replay of both mid-game and finished PGNs saved by the terminal app.
