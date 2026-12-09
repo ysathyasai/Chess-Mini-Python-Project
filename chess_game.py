@@ -14,6 +14,8 @@ DRAW_MESSAGES = {
     chess.Termination.INSUFFICIENT_MATERIAL: "Draw due to insufficient material.",
     chess.Termination.SEVENTYFIVE_MOVES: "Draw by the 75-move rule.",
     chess.Termination.FIVEFOLD_REPETITION: "Draw by fivefold repetition.",
+    chess.Termination.THREEFOLD_REPETITION: "Draw claimed by threefold repetition.",
+    chess.Termination.FIFTY_MOVES: "Draw claimed under the 50-move rule.",
 }
 
 
@@ -45,12 +47,15 @@ def main():
         redraw = True
         print(f"\nCurrent turn: {'White' if board.turn else 'Black'}")
         move = get_move(board, on_save=save_snapshot)
+        if isinstance(move, chess.Outcome):
+            outcome = move
+            break
         if move is not None:
             board.push(move)
 
     display_board(board)
     print(f"\n{describe_outcome(outcome)}\n")
-    pgn = generate_pgn(board, white_player, black_player)
+    pgn = generate_pgn(board, white_player, black_player, outcome=outcome)
     print("\nPGN for the game:\n")
     print(pgn)
 
@@ -81,6 +86,7 @@ def display_help_menu():
     print("u / undo                  Undo the last move")
     print("c / clear                 Redraw the board")
     print("save                      Save current moves as PGN and keep playing")
+    print("claim                     Claim a draw in the current position")
     print("q / e / exit              Quit without saving\n")
 
 
@@ -96,7 +102,7 @@ def display_board(board, *, clear=True):
 
 
 def get_move(board, *, on_save=None):
-    """Return a legal move, or None if undo changed whose turn it is."""
+    """Return a legal move, a claimed draw outcome, or None after undo."""
     while True:
         move_input = input("\nEnter your move: ").strip()
         command = move_input.lower()
@@ -113,6 +119,12 @@ def get_move(board, *, on_save=None):
         elif command in {"exit", "q", "e"}:
             print("\nGame exited. Thanks for playing!\n")
             raise SystemExit(0)
+        elif command == "claim":
+            if board.is_fifty_moves():
+                return chess.Outcome(chess.Termination.FIFTY_MOVES, None)
+            if board.is_repetition(3):
+                return chess.Outcome(chess.Termination.THREEFOLD_REPETITION, None)
+            print("\nNo draw can be claimed in this position.\n")
         elif command == "save" and on_save is not None:
             on_save()
         elif command in {"c", "clear"}:
@@ -129,9 +141,11 @@ def get_move(board, *, on_save=None):
             print("\nInvalid or illegal move. Try algebraic notation (e.g., e4, Nf3, O-O).\n")
 
 
-def generate_pgn(board, white_player, black_player):
+def generate_pgn(board, white_player, black_player, *, outcome=None):
     """Export the recorded moves and the rules engine's result as standard PGN."""
     game = chess.pgn.Game.from_board(board)
+    if outcome is not None:
+        game.headers["Result"] = outcome.result()
     game.headers["Event"] = "Battle of Minds | Chess"
     game.headers["Date"] = date.today().strftime("%Y.%m.%d")
     # Keep names on one PGN tag line and avoid unescaped PGN delimiters.
