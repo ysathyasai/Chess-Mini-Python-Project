@@ -155,3 +155,41 @@ class TerminalChessTests(unittest.TestCase):
             self.assertEqual(completed.stdout.count("Current turn: White"), 2)
             self.assertIn("Game exited", completed.stdout)
             self.assertEqual(obstacle.read_text(encoding="utf-8"), "synthetic existing file")
+
+    def test_terminal_claim_rejects_prospective_draw_then_saves_current_draw(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        moves = "Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1"
+        with TemporaryDirectory() as folder:
+            completed = subprocess.run(
+                [sys.executable, str(script)],
+                input="\nOne\nTwo\n" + "\n".join(moves.split()) + "\nclaim\nNg8\nSaVe\n ClAiM \ny\n",
+                encoding="utf-8", capture_output=True, cwd=folder, timeout=10,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.stderr, "")
+            self.assertEqual(completed.stdout.count("No draw can be claimed"), 1)
+            self.assertNotIn("Invalid or illegal move", completed.stdout)
+            self.assertIn("Draw claimed by threefold repetition.", completed.stdout)
+            self.assertIn("Would you like to save this game?", completed.stdout)
+            snapshot, final = sorted((Path(folder) / "Chess_PGN").glob("*.pgn"))
+            board = play(chess.Board(), moves + " Ng8")
+            self.assert_pgn_roundtrip(snapshot.read_text(encoding="utf-8"), board, "*")
+            self.assert_pgn_roundtrip(final.read_text(encoding="utf-8"), board, "1/2-1/2")
+
+    def test_50_move_claim_requires_completed_moves_and_preserves_board(self):
+        board = chess.Board("7k/8/8/8/8/8/R7/K7 w - - 99 76")
+        with patch("builtins.input", side_effect=["claim", "Ra3"]), patch("sys.stdout", new=io.StringIO()) as printed:
+            move = get_move(board)
+        self.assertIsInstance(move, chess.Move)
+        self.assertIn("No draw can be claimed", printed.getvalue())
+        self.assertTrue(board.can_claim_fifty_moves())
+        board.push(move)
+        with patch("builtins.input", return_value="claim") as read:
+            outcome = get_move(board)
+        read.assert_called_once()
+        self.assertEqual(outcome.termination, chess.Termination.FIFTY_MOVES)
+        self.assertIn("50-move", describe_outcome(outcome))
+        self.assertEqual(board.move_stack, [move])
+        self.assertEqual(board.turn, chess.BLACK)
+        self.assertIsNone(board.outcome())
+        self.assert_pgn_roundtrip(generate_pgn(board, "One", "Two", outcome=outcome), board, "1/2-1/2")
