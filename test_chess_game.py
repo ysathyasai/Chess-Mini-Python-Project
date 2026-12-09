@@ -230,3 +230,27 @@ class TerminalChessTests(unittest.TestCase):
                     self.assertEqual(game.headers["White"], "వైట్")
                 else:
                     self.assertFalse(saved)
+
+    def test_moves_shows_sorted_copyable_san_without_changing_the_board(self):
+        board = chess.Board("4k3/P7/8/8/8/8/3N3N/R3K2R w KQ - 0 1")
+        before = board.fen()
+        with patch("builtins.input", side_effect=[" MoVeS ", "Ndf3"]), patch("sys.stdout", new=io.StringIO()) as printed:
+            move = get_move(board)
+        output = printed.getvalue()
+        self.assertNotIn("Invalid or illegal move", output)
+        choices = output.split("Legal moves (29):", 1)[1].split()
+        self.assertEqual(choices, sorted(choices))
+        self.assertEqual(len(set(choices)), 29)
+        self.assertTrue({"Ndf3", "Nhf3", "O-O", "O-O-O", "a8=B", "a8=N", "a8=Q+", "a8=R+"} <= set(choices))
+        self.assertNotIn("Nf3", choices)
+        self.assertEqual({board.parse_san(san) for san in choices}, set(board.legal_moves))
+        self.assertEqual(move, chess.Move.from_uci("d2f3"))
+        self.assertEqual(board.fen(), before)
+        self.assertEqual(board.move_stack, [])
+
+    def test_moves_only_lists_legal_check_evasions(self):
+        board = chess.Board("4k3/8/8/8/8/8/4r3/4K3 w - - 0 1")
+        with patch("builtins.input", side_effect=["moves", "Kxe2"]), patch("sys.stdout", new=io.StringIO()) as printed:
+            move = get_move(board)
+        self.assertIn("Legal moves (3):\nKd1 Kf1 Kxe2", printed.getvalue())
+        self.assertEqual(move, chess.Move.from_uci("e1e2"))

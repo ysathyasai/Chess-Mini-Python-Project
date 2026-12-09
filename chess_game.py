@@ -89,6 +89,7 @@ def display_help_menu():
     print("u / undo                  Undo the last move")
     print("c / clear                 Redraw the board")
     print("save                      Save current moves as PGN and keep playing")
+    print("moves                     List legal moves in algebraic notation")
     print("claim                     Claim a draw in the current position")
     print("q / e / exit              Quit without saving\n")
 
@@ -122,6 +123,11 @@ def get_move(board, *, on_save=None):
         elif command in {"exit", "q", "e"}:
             print("\nGame exited. Thanks for playing!\n")
             raise SystemExit(0)
+        elif command == "moves":
+            moves = sorted(board.san(move) for move in list(board.legal_moves))
+            print(f"\nLegal moves ({len(moves)}):")
+            for start in range(0, len(moves), 10):
+                print(" ".join(moves[start:start + 10]))
         elif command == "claim":
             if board.is_fifty_moves():
                 return chess.Outcome(chess.Termination.FIFTY_MOVES, None)
