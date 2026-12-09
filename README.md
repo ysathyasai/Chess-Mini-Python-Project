@@ -51,6 +51,8 @@ Use your actual filename. The game resumes with the same players, moves and turn
 
 ## Verify
 
+The [Python tests workflow](.github/workflows/python-tests.yml) runs the suite on Linux with Python 3.8 and on Windows with Python 3.12 for PRs into `main` and pushes to `main`. Run the same tests locally after installing the dependency:
+
 ```bash
 python -m unittest -v
 ```

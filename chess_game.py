@@ -232,10 +232,19 @@ def report_pgn_save(pgn):
 def save_pgn(pgn):
     folder = Path("Chess_PGN")
     folder.mkdir(exist_ok=True)
-    path = folder / f"chess_game_{datetime.now():%Y%m%d_%H%M%S_%f}.pgn"
-    with path.open("x", encoding="utf-8") as output:
-        output.write(pgn + "\n")
-    return path
+    stem = f"chess_game_{datetime.now():%Y%m%d_%H%M%S_%f}"
+    for index in range(1000):
+        suffix = f"_{index:03d}" if index else ""
+        path = folder / f"{stem}{suffix}.pgn"
+        try:
+            output = path.open("x", encoding="utf-8")
+        except FileExistsError:
+            # Two saves can happen in one clock tick, especially on Windows.
+            continue
+        with output:
+            output.write(pgn + "\n")
+        return path
+    raise FileExistsError("Could not find an unused PGN filename for this timestamp.")
 
 
 if __name__ == "__main__":

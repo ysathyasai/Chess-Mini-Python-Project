@@ -1,3 +1,4 @@
+from datetime import datetime
 import io
 import os
 from pathlib import Path
@@ -11,7 +12,7 @@ from unittest.mock import patch
 import chess
 import chess.pgn
 
-from chess_game import describe_outcome, generate_pgn, get_move, load_snapshot, main
+from chess_game import describe_outcome, generate_pgn, get_move, load_snapshot, main, save_pgn
 
 
 def play(board, moves):
@@ -315,3 +316,15 @@ class TerminalChessTests(unittest.TestCase):
         self.assertEqual(restored.fen(), board.fen())
         self.assertEqual(restored.move_stack, board.move_stack)
         self.assertEqual((white, black, game_date), ("One", "Two", "2025.01.02"))
+
+
+    def test_pgn_saves_at_the_same_clock_tick_do_not_collide(self):
+        instant = datetime(2026, 6, 1, 12, 15, 0, 42)
+        with TemporaryDirectory() as folder, temporary_working_directory(folder):
+            with patch("chess_game.datetime") as clock:
+                clock.now.return_value = instant
+                first = save_pgn("unfinished")
+                second = save_pgn("finished")
+            self.assertNotEqual(first, second)
+            self.assertEqual(first.read_text(encoding="utf-8"), "unfinished\n")
+            self.assertEqual(second.read_text(encoding="utf-8"), "finished\n")
