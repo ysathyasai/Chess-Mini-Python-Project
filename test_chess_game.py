@@ -118,3 +118,40 @@ class TerminalChessTests(unittest.TestCase):
                 self.assertEqual(completed.stderr, "")
                 self.assertIn("Game exited", completed.stdout)
                 self.assertFalse((Path(folder) / "Chess_PGN").exists())
+
+    def test_save_during_play_exports_snapshot_and_keeps_the_turn(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        with TemporaryDirectory() as folder:
+            completed = subprocess.run(
+                [sys.executable, str(script)],
+                input="\nOne\nTwo\ne4\ne5\n SaVe \nNf3\nq\n",
+                encoding="utf-8", capture_output=True, cwd=folder, timeout=10,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.stderr, "")
+            self.assertNotIn("Invalid or illegal move", completed.stdout)
+            self.assertEqual(completed.stdout.count("Game saved to"), 1)
+            self.assertTrue(completed.stdout.endswith("Game exited. Thanks for playing!\n\n"))
+            self.assertIn("Current turn: Black", completed.stdout.split("Game saved to", 1)[1])
+            saved, = (Path(folder) / "Chess_PGN").glob("*.pgn")
+            board = play(chess.Board(), "e4 e5")
+            game = self.assert_pgn_roundtrip(saved.read_text(encoding="utf-8"), board, "*")
+            self.assertEqual(game.end().board().turn, chess.WHITE)
+            self.assertEqual((game.headers["White"], game.headers["Black"]), ("One", "Two"))
+
+    def test_mid_game_export_failure_keeps_play_available_and_file_intact(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        with TemporaryDirectory() as folder:
+            obstacle = Path(folder) / "Chess_PGN"
+            obstacle.write_text("synthetic existing file", encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(script)],
+                input="\nOne\nTwo\ne4\nsave\ne5\n",
+                encoding="utf-8", capture_output=True, cwd=folder, timeout=10,
+            )
+            self.assertEqual(completed.returncode, 0)
+            self.assertIn("Could not save the game", completed.stderr)
+            self.assertNotIn("Invalid or illegal move", completed.stdout)
+            self.assertEqual(completed.stdout.count("Current turn: White"), 2)
+            self.assertIn("Game exited", completed.stdout)
+            self.assertEqual(obstacle.read_text(encoding="utf-8"), "synthetic existing file")
