@@ -11,7 +11,7 @@ from unittest.mock import patch
 import chess
 import chess.pgn
 
-from chess_game import describe_outcome, generate_pgn, get_move, main
+from chess_game import describe_outcome, generate_pgn, get_move, load_snapshot, main
 
 
 def play(board, moves):
@@ -254,3 +254,64 @@ class TerminalChessTests(unittest.TestCase):
             move = get_move(board)
         self.assertIn("Legal moves (3):\nKd1 Kf1 Kxe2", printed.getvalue())
         self.assertEqual(move, chess.Move.from_uci("e1e2"))
+
+    def test_resume_saved_snapshot_finishes_the_same_game(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        with TemporaryDirectory() as folder:
+            env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+            first = subprocess.run(
+                [sys.executable, str(script)], input="\nవైట్\nBlack\nf3\ne5\ng4\nsave\nq\n",
+                encoding="utf-8", capture_output=True, cwd=folder, timeout=10, env=env,
+            )
+            self.assertEqual(first.returncode, 0, first.stderr)
+            snapshot, = (Path(folder) / "Chess_PGN").glob("*.pgn")
+            original = snapshot.read_bytes()
+            second = subprocess.run(
+                [sys.executable, str(script), "--resume", str(snapshot)], input="Qh4#\ny\n",
+                encoding="utf-8", capture_output=True, cwd=folder, timeout=10, env=env,
+            )
+            self.assertEqual(second.returncode, 0, second.stderr)
+            self.assertEqual(second.stderr, "")
+            self.assertNotIn("Enter White's name", second.stdout)
+            self.assertIn("Current turn: Black", second.stdout)
+            self.assertIn("Checkmate! Black wins!", second.stdout)
+            self.assertEqual(snapshot.read_bytes(), original)
+            final, = set(snapshot.parent.glob("*.pgn")) - {snapshot}
+            game = self.assert_pgn_roundtrip(final.read_text(encoding="utf-8"), play(chess.Board(), "f3 e5 g4 Qh4#"), "0-1")
+            self.assertEqual((game.headers["White"], game.headers["Black"]), ("వైట్", "Black"))
+            self.assertEqual(game.headers["Date"], chess.pgn.read_game(io.StringIO(original.decode("utf-8"))).headers["Date"])
+
+    def test_resume_refuses_non_snapshots_without_creating_a_game(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        snapshot = generate_pgn(play(chess.Board(), "e4"), "One", "Two")
+        finished = generate_pgn(play(chess.Board(), "f3 e5 g4 Qh4#"), "One", "Two")
+        for fixture in (None, b"", b"\xff", finished.encode(), (snapshot + "\n\n" + snapshot).encode(),
+                        snapshot.replace("e4 *", "e4 garbage *").encode(),
+                        snapshot.replace("e4 *", "-- *").encode(), b"x" * (1024 * 1024 + 1)):
+            with self.subTest(size=None if fixture is None else len(fixture)), TemporaryDirectory() as folder:
+                path = Path(folder) / "input.pgn"
+                if fixture is not None:
+                    path.write_bytes(fixture)
+                completed = subprocess.run(
+                    [sys.executable, str(script), "--resume", str(path)], input="",
+                    text=True, capture_output=True, cwd=folder, timeout=10,
+                )
+                self.assertEqual(completed.returncode, 2, completed.stderr)
+                self.assertIn("Could not resume:", completed.stderr)
+                self.assertNotIn("Traceback", completed.stderr)
+                self.assertNotIn("Current turn:", completed.stdout)
+                self.assertFalse((Path(folder) / "Chess_PGN").exists())
+                if fixture is not None:
+                    self.assertEqual(path.read_bytes(), fixture)
+
+
+    def test_resume_snapshot_keeps_original_date_and_accepts_crlf(self):
+        board = play(chess.Board(), "e4 e5 Nf3")
+        pgn = generate_pgn(board, "One", "Two", game_date="2025.01.02")
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "old game.pgn"
+            path.write_bytes((pgn + "\n").replace("\n", "\r\n").encode("utf-8"))
+            restored, white, black, game_date = load_snapshot(path)
+        self.assertEqual(restored.fen(), board.fen())
+        self.assertEqual(restored.move_stack, board.move_stack)
+        self.assertEqual((white, black, game_date), ("One", "Two", "2025.01.02"))

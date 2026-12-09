@@ -1,12 +1,17 @@
 """Play local two-player chess using standard algebraic notation."""
 
+import argparse
 from datetime import date, datetime
+import io
 import os
 from pathlib import Path
 import sys
 
 import chess
 import chess.pgn
+
+
+MAX_SNAPSHOT_BYTES = 1024 * 1024
 
 
 DRAW_MESSAGES = {
@@ -24,22 +29,27 @@ def clear_terminal():
         os.system("cls" if os.name == "nt" else "clear")
 
 
-def main():
+def main(resume=None):
+    if resume is not None:
+        board, white_player, black_player, game_date = load_snapshot(resume)
+    else:
+        board = chess.Board()
+        game_date = date.today().strftime("%Y.%m.%d")
     clear_terminal()
     print("=" * 30)
     print("Namaste!!!".center(30))
     print("=" * 30)
     print("\nH - Help (Use H for help)\n")
-    input("Press Enter to start the game...\n")
-
-    white_player = input("Enter White's name: ").strip()
-    black_player = input("Enter Black's name: ").strip()
+    if resume is None:
+        input("Press Enter to start the game...\n")
+        white_player = input("Enter White's name: ").strip()
+        black_player = input("Enter Black's name: ").strip()
+    else:
+        print("Resumed saved game.")
     display_instructions()
 
-    board = chess.Board()
-
     def save_snapshot():
-        report_pgn_save(generate_pgn(board, white_player, black_player))
+        report_pgn_save(generate_pgn(board, white_player, black_player, game_date=game_date))
 
     redraw = False
     while (outcome := board.outcome()) is None:
@@ -55,7 +65,7 @@ def main():
 
     display_board(board)
     print(f"\n{describe_outcome(outcome)}\n")
-    pgn = generate_pgn(board, white_player, black_player, outcome=outcome)
+    pgn = generate_pgn(board, white_player, black_player, outcome=outcome, game_date=game_date)
     print("\nPGN for the game:\n")
     try:
         print(pgn)
@@ -150,17 +160,64 @@ def get_move(board, *, on_save=None):
             print("\nInvalid or illegal move. Try algebraic notation (e.g., e4, Nf3, O-O).\n")
 
 
-def generate_pgn(board, white_player, black_player, *, outcome=None):
+def generate_pgn(board, white_player, black_player, *, outcome=None, game_date=None):
     """Export the recorded moves and the rules engine's result as standard PGN."""
     game = chess.pgn.Game.from_board(board)
     if outcome is not None:
         game.headers["Result"] = outcome.result()
     game.headers["Event"] = "Battle of Minds | Chess"
-    game.headers["Date"] = date.today().strftime("%Y.%m.%d")
+    game.headers["Date"] = game_date or date.today().strftime("%Y.%m.%d")
     # Keep names on one PGN tag line and avoid unescaped PGN delimiters.
     for color, name in (("White", white_player), ("Black", black_player)):
         game.headers[color] = " ".join(name.split()).replace('"', '”').replace("\\", "/") or "?"
     return str(game)
+
+
+class SnapshotError(ValueError):
+    """A saved game could not be read or resumed."""
+
+
+class SnapshotGameBuilder(chess.pgn.GameBuilder):
+    def handle_error(self, error):
+        raise SnapshotError("The snapshot contains an invalid move or header.") from error
+
+
+def load_snapshot(path):
+    """Read one unedited, unfinished PGN created by this app."""
+    try:
+        if not path.is_file():
+            raise SnapshotError("Choose an existing PGN file.")
+        with path.open("rb") as source:
+            raw = source.read(MAX_SNAPSHOT_BYTES + 1)
+    except OSError as error:
+        raise SnapshotError("Could not read the selected file.") from error
+    if len(raw) > MAX_SNAPSHOT_BYTES:
+        raise SnapshotError("The snapshot exceeds 1 MiB.")
+    try:
+        text = raw.decode("utf-8").replace("\r\n", "\n")
+    except UnicodeDecodeError as error:
+        raise SnapshotError("The snapshot must be a UTF-8 PGN.") from error
+    game = chess.pgn.read_game(io.StringIO(text), Visitor=SnapshotGameBuilder)
+    if game is None or game.headers.get("Result") != "*":
+        raise SnapshotError("Choose an unfinished PGN saved by this app.")
+    board = chess.Board()
+    for move in game.mainline_moves():
+        if not move or not board.is_legal(move):
+            raise SnapshotError("The snapshot must contain legal moves from the standard starting position.")
+        board.push(move)
+    if board.outcome() is not None:
+        raise SnapshotError("The game in this file has already ended.")
+    white, black, game_date = (game.headers[tag] for tag in ("White", "Black", "Date"))
+    try:
+        parsed_date = date.fromisoformat(game_date.replace(".", "-"))
+    except ValueError as error:
+        raise SnapshotError("The snapshot has an invalid game date.") from error
+    if parsed_date.strftime("%Y.%m.%d") != game_date or text.rstrip("\n") != generate_pgn(
+        board, white, black, game_date=game_date
+    ):
+        # The PGN parser can skip unknown tokens; never resume a silently truncated game.
+        raise SnapshotError("Choose one unedited PGN snapshot saved by this app.")
+    return board, white, black, game_date
 
 
 def report_pgn_save(pgn):
@@ -182,7 +239,12 @@ def save_pgn(pgn):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--resume", type=Path, metavar="PGN", help="resume an unfinished PGN saved by this app")
+    arguments = parser.parse_args()
     try:
-        main()
+        main(arguments.resume)
+    except SnapshotError as error:
+        parser.exit(2, f"Could not resume: {error}\n")
     except (EOFError, KeyboardInterrupt):
         print("\nGame exited. Thanks for playing!\n")
