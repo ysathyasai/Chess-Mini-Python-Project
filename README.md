@@ -41,6 +41,14 @@ The game ends automatically on checkmate, stalemate, insufficient material, five
 
 Type `save` at a move prompt to write a snapshot under `Chess_PGN/`. Its PGN result is `*` (unfinished), and the same player still moves next. After a finished game, enter `y` to save its final result. If the terminal cannot display a player name, the PGN preview may be skipped, but saving still preserves the name in UTF-8. Quitting or closing stdin does not save automatically.
 
+To resume, pass the path to an unfinished snapshot you saved with `save`:
+
+```bash
+python chess_game.py --resume "Chess_PGN/chess_game_YYYYMMDD_HHMMSS_ffffff.pgn"
+```
+
+Use your actual filename. The game resumes with the same players, moves and turn. The original snapshot is not modified. Resume accepts one unedited, unfinished PGN from this app, not finished games, edited files or third-party imports.
+
 ## Verify
 
 ```bash
