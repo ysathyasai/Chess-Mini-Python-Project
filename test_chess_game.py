@@ -359,3 +359,31 @@ class TerminalChessTests(unittest.TestCase):
         self.assertEqual(move, chess.Move.from_uci("f1c4"))
         self.assertEqual(restored.fen(), after)
         self.assertEqual(restored.move_stack, original.move_stack[:-1])
+
+    def test_flip_preserves_coordinates_turn_and_orientation_across_redraws(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        with TemporaryDirectory() as folder:
+            completed = subprocess.run(
+                [sys.executable, str(script)],
+                input="\nOne\nTwo\ne4\n FLIP \nclear\ne5\nhistory\nflip\nNf3\nq\n",
+                encoding="utf-8", capture_output=True, cwd=folder, timeout=10,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.stderr, "")
+            self.assertNotIn("Invalid or illegal move", completed.stdout)
+            original, _, remaining = completed.stdout.partition("Board view: Black.")
+            flipped, _, restored = remaining.partition("Board view: White.")
+            self.assertIn("a b c d e f g h", original)
+            self.assertIn("8 | r n b q k b n r | 8", original)
+            self.assertIn("Current turn: Black", original)
+            self.assertEqual(flipped.count("h g f e d c b a"), 4)
+            self.assertEqual(flipped.count("1 | R N B K Q B N R | 1"), 2)
+            self.assertIn("4 | . . . P . . . . | 4", flipped)
+            self.assertIn("5 | . . . p . . . . | 5", flipped)
+            self.assertEqual(flipped.count("Current turn:"), 1)
+            self.assertIn("Current turn: White", flipped)
+            self.assertIn("1. e4 e5", flipped)
+            self.assertIn("a b c d e f g h", restored)
+            self.assertIn("3 | . . . . . N . . | 3", restored)
+            self.assertIn("Current turn: Black", restored)
+            self.assertFalse((Path(folder) / "Chess_PGN").exists())
