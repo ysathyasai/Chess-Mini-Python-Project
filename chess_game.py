@@ -38,13 +38,14 @@ def clear_terminal():
         os.system("cls" if os.name == "nt" else "clear")
 
 
-def main(resume=None, *, save_dir=None):
+def main(resume=None, *, save_dir=None, clear_screen=True):
     if resume is not None:
         board, white_player, black_player, game_date = load_snapshot(resume)
     else:
         board = chess.Board()
         game_date = date.today().strftime("%Y.%m.%d")
-    clear_terminal()
+    if clear_screen:
+        clear_terminal()
     print("=" * 30)
     print("Namaste!!!".center(30))
     print("=" * 30)
@@ -66,7 +67,7 @@ def main(resume=None, *, save_dir=None):
         nonlocal flipped
         if flip:
             flipped = not flipped
-        display_board(board, clear=clear, flipped=flipped, show_check=show_check)
+        display_board(board, clear=clear and clear_screen, flipped=flipped, show_check=show_check)
         if flip:
             print(f"Board view: {'Black' if flipped else 'White'}.")
 
@@ -357,6 +358,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--resume", type=Path, metavar="PGN", help="resume an unfinished PGN saved by this app")
     parser.add_argument("--save-dir", type=Path, metavar="DIRECTORY", help="save PGNs in an existing directory")
+    parser.add_argument("--no-clear", action="store_true", help="keep all board redraws in terminal scrollback")
     arguments = parser.parse_args()
     if arguments.save_dir is not None:
         try:
@@ -366,7 +368,7 @@ if __name__ == "__main__":
         if not valid_save_dir:
             parser.error("--save-dir must point to an existing directory")
     try:
-        main(arguments.resume, save_dir=arguments.save_dir)
+        main(arguments.resume, save_dir=arguments.save_dir, clear_screen=not arguments.no_clear)
     except SnapshotError as error:
         parser.exit(2, f"Could not resume: {error}\n")
     except (EOFError, KeyboardInterrupt):

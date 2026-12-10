@@ -657,3 +657,31 @@ class TerminalChessTests(unittest.TestCase):
         self.assertEqual(restored.move_stack, board.move_stack)
         self.assertTrue(restored.is_repetition(3))
         self.assertIsNone(restored.outcome())
+
+    def test_no_clear_keeps_all_redraws_without_invoking_terminal_clear(self):
+        choices = ["", "One", "Two", "flip", "clear", "f3", "e5", "g4", "Qh4#", "n"]
+        outputs = []
+        for clear_screen, expected_calls in ((True, 7), (False, 0)):
+            with self.subTest(clear_screen=clear_screen):
+                with patch("chess_game.clear_terminal") as clear, patch("builtins.input", side_effect=choices), patch(
+                    "sys.stdout", new=io.StringIO()
+                ) as printed:
+                    main(clear_screen=clear_screen)
+                self.assertEqual(clear.call_count, expected_calls)
+                outputs.append(printed.getvalue())
+        self.assertEqual(outputs[0], outputs[1])
+        self.assertEqual(outputs[1].count("+-----------------+"), 14)
+        self.assertIn("Board view: Black.", outputs[1])
+        self.assertIn("Checkmate! Black wins!", outputs[1])
+
+    def test_no_clear_flag_is_available_from_the_command_line(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        with TemporaryDirectory() as folder:
+            completed = subprocess.run(
+                [sys.executable, str(script), "--no-clear"],
+                input="\nOne\nTwo\ne4\nq\n",
+                text=True, capture_output=True, cwd=folder, timeout=10,
+            )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("Current turn: Black", completed.stdout)
+        self.assertIn("Game exited", completed.stdout)
