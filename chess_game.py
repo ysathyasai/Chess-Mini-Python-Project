@@ -289,6 +289,8 @@ def load_snapshot(path):
         raise SnapshotError("Choose an unfinished PGN saved by this app.")
     board = chess.Board()
     for move in game.mainline_moves():
+        if board.is_game_over():
+            raise SnapshotError("The snapshot contains moves after the game had already ended.")
         if not move or not board.is_legal(move):
             raise SnapshotError("The snapshot must contain legal moves from the standard starting position.")
         board.push(move)

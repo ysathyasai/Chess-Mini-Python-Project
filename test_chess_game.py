@@ -12,7 +12,7 @@ from unittest.mock import patch
 import chess
 import chess.pgn
 
-from chess_game import describe_outcome, generate_pgn, get_move, load_snapshot, main, report_pgn_save, save_pgn
+from chess_game import SnapshotError, describe_outcome, generate_pgn, get_move, load_snapshot, main, report_pgn_save, save_pgn
 
 
 MOVE_ERROR_PATTERN = r"Invalid move notation|Illegal move in this position|Ambiguous move|Passing is not allowed"
@@ -630,3 +630,30 @@ class TerminalChessTests(unittest.TestCase):
                 self.assertIn(b"\\u0c35", stream.buffer.getvalue())
             saved, = destination.glob("*.pgn")
             self.assertEqual(saved.read_text(encoding="utf-8"), "saved PGN\n")
+
+    def test_resume_rejects_moves_after_earlier_automatic_draw(self):
+        board = play(chess.Board(), ("Nf3 Nf6 Ng1 Ng8 " * 4).strip())
+        self.assertEqual(board.outcome().termination, chess.Termination.FIVEFOLD_REPETITION)
+        board.push_san("e4")
+        self.assertIsNone(board.outcome())
+        synthetic = generate_pgn(board, "One", "Two")
+        self.assertIn('[Result "*"]', synthetic)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "timeline.pgn"
+            path.write_text(synthetic, encoding="utf-8")
+            original = path.read_bytes()
+            with self.assertRaisesRegex(SnapshotError, "moves after the game had already ended"):
+                load_snapshot(path)
+            self.assertEqual(path.read_bytes(), original)
+
+    def test_resume_allows_unclaimed_threefold_positions_to_continue(self):
+        board = play(chess.Board(), ("Nf3 Nf6 Ng1 Ng8 " * 2).strip())
+        self.assertTrue(board.is_repetition(3))
+        self.assertIsNone(board.outcome())
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "unclaimed.pgn"
+            path.write_text(generate_pgn(board, "One", "Two"), encoding="utf-8")
+            restored, _, _, _ = load_snapshot(path)
+        self.assertEqual(restored.move_stack, board.move_stack)
+        self.assertTrue(restored.is_repetition(3))
+        self.assertIsNone(restored.outcome())
