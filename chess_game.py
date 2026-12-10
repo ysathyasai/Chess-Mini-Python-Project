@@ -354,7 +354,7 @@ def save_pgn(pgn, *, directory=None):
     raise FileExistsError("Could not find an unused PGN filename for this timestamp.")
 
 
-if __name__ == "__main__":
+def cli():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--resume", type=Path, metavar="PGN", help="resume an unfinished PGN saved by this app")
     parser.add_argument("--save-dir", type=Path, metavar="DIRECTORY", help="save PGNs in an existing directory")
@@ -373,3 +373,7 @@ if __name__ == "__main__":
         parser.exit(2, f"Could not resume: {error}\n")
     except (EOFError, KeyboardInterrupt):
         print("\nGame exited. Thanks for playing!\n")
+
+
+if __name__ == "__main__":
+    cli()
