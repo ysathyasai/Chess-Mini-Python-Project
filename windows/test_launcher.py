@@ -75,8 +75,8 @@ class LauncherTests(unittest.TestCase):
         p=saves/'old & game.pgn'; p.write_bytes(b'old PGN')
         other=self.root/'Other Games'; other.mkdir()
         self.assertEqual(L.saves_folder(self.root),saves)
-        self.assertEqual(L.saves_folder(self.root,other),other)
-        self.assertEqual(L.game_args(saves,p,True),['--save-dir',str(saves),'--resume',str(p),'--no-clear'])
+        self.assertEqual(L.saves_folder(self.root,other),other.resolve())
+        self.assertEqual(L.game_args(saves,p,True),['--save-dir',str(saves),'--resume',str(p.resolve()),'--no-clear'])
         self.assertEqual(p.read_bytes(),b'old PGN')
         with self.assertRaises(ValueError): L.game_args(saves,saves/'missing.pgn')
         with self.assertRaises(ValueError): L.saves_folder(self.root,self.root/'missing')
@@ -127,7 +127,7 @@ class LauncherTests(unittest.TestCase):
         runtime=self.root/'runtime'
         with patch.object(L,'app_root',return_value=self.root),patch.object(L,'ensure_runtime',return_value=runtime),patch.object(L,'run',return_value=subprocess.CompletedProcess([],0)) as run:
             self.assertEqual(L.main([str(p),'--no-clear']),0)
-            self.assertEqual(run.call_args.args[0],[L.runtime_command(runtime),'--save-dir',str(self.root/'Chess_PGN'),'--resume',str(p),'--no-clear'])
+            self.assertEqual(run.call_args.args[0],[L.runtime_command(runtime),'--save-dir',str(self.root/'Chess_PGN'),'--resume',str(p.resolve()),'--no-clear'])
         self.assertEqual(p.read_bytes(),b'keep')
 
     def test_embedded_sources_match(self):
