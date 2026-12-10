@@ -37,12 +37,15 @@ Enter moves in standard algebraic notation: `e4`, `Nf3`, `Nxf6`, `O-O` or `e8=Q`
 | `flip` | Rotate the displayed board without changing the turn or coordinates |
 | `history` | Show numbered moves played so far without saving or changing turns |
 | `moves` | List legal moves in notation you can type back in |
+| `offer draw` | Ask the other player to accept a draw |
 | `claim` | Claim a draw based on the current position |
 | `q`, `e`, `exit` | Quit without writing another file |
 
 After one or more undos, repeat `redo` to restore moves in their original order. Entering a new legal move clears the redo list; it is not stored in snapshots.
 
 The game ends automatically on checkmate, stalemate, insufficient material, fivefold repetition, or 75 moves without a pawn move or capture. If the current position has already occurred three times, or both players have completed 50 moves since the last capture or pawn move, the player to move can type `claim` to end the game as a draw. The CLI does not support claims based on a move you have not played yet ([FIDE Articles 9.2–9.3](https://handbook.fide.com/chapter/E012023)).
+
+For local play, type `offer draw` after both players have moved. The other player answers at the same terminal. A yes ends the game as a draw; a decline leaves the offerer to move. This is separate from a rules-based claim and does not implement tournament offer procedures.
 
 Type `save` at a move prompt to write a snapshot under `Chess_PGN/`. Its PGN result is `*` (unfinished), and the same player still moves next. After a finished game, enter `y` to save its final result. If the terminal cannot display a player name, the PGN preview may be skipped, but saving still preserves the name in UTF-8. Quitting or closing stdin does not save automatically.
 

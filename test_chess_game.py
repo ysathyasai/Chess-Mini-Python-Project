@@ -506,3 +506,24 @@ class TerminalChessTests(unittest.TestCase):
         self.assertEqual(move, chess.Move.from_uci("d2f3"))
         self.assertEqual(board.fen(), before)
         self.assertEqual(board.move_stack, [])
+
+    def test_draw_offer_requires_a_move_from_both_and_explicit_acceptance(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        with TemporaryDirectory() as folder:
+            completed = subprocess.run(
+                [sys.executable, str(script)],
+                input="\nOne\nTwo\noffer draw\ne4\noffer draw\ne5\n OfFeR DrAw \n\nNf3\noffer draw\nYes\ny\n",
+                encoding="utf-8", capture_output=True, cwd=folder, timeout=10,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.stderr, "")
+            self.assertNotRegex(completed.stdout, MOVE_ERROR_PATTERN)
+            self.assertEqual(completed.stdout.count("Both players must move before offering a draw."), 2)
+            self.assertIn("Black, accept White's draw offer? [y/N]", completed.stdout)
+            self.assertIn("Draw offer declined.", completed.stdout)
+            self.assertIn("White, accept Black's draw offer? [y/N]", completed.stdout)
+            self.assertIn("Draw by agreement.", completed.stdout)
+            board = play(chess.Board(), "e4 e5 Nf3")
+            self.assertIsNone(board.outcome())
+            saved, = (Path(folder) / "Chess_PGN").glob("*.pgn")
+            self.assert_pgn_roundtrip(saved.read_text(encoding="utf-8"), board, "1/2-1/2")
