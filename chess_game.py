@@ -52,19 +52,29 @@ def main(resume=None):
     def save_snapshot():
         report_pgn_save(generate_pgn(board, white_player, black_player, game_date=game_date))
 
+    flipped = False
+
+    def render_board(*, clear=True, flip=False):
+        nonlocal flipped
+        if flip:
+            flipped = not flipped
+        display_board(board, clear=clear, flipped=flipped)
+        if flip:
+            print(f"Board view: {'Black' if flipped else 'White'}.")
+
     redraw = False
     while (outcome := board.outcome()) is None:
-        display_board(board, clear=redraw)
+        render_board(clear=redraw)
         redraw = True
         print(f"\nCurrent turn: {'White' if board.turn else 'Black'}")
-        move = get_move(board, on_save=save_snapshot)
+        move = get_move(board, on_save=save_snapshot, render_board=render_board)
         if isinstance(move, chess.Outcome):
             outcome = move
             break
         if move is not None:
             board.push(move)
 
-    display_board(board)
+    render_board()
     print(f"\n{describe_outcome(outcome)}\n")
     pgn = generate_pgn(board, white_player, black_player, outcome=outcome, game_date=game_date)
     print("\nPGN for the game:\n")
@@ -100,24 +110,31 @@ def display_help_menu():
     print("u / undo                  Undo the last move")
     print("c / clear                 Redraw the board")
     print("save                      Save current moves as PGN and keep playing")
+    print("flip                      Switch between White and Black board views")
     print("history                   Show moves already played")
     print("moves                     List legal moves in algebraic notation")
     print("claim                     Claim a draw in the current position")
     print("q / e / exit              Quit without saving\n")
 
 
-def display_board(board, *, clear=True):
+def display_board(board, *, clear=True, flipped=False):
     if clear:
         clear_terminal()
-    print("\n   a b c d e f g h")
+    labels = "h g f e d c b a" if flipped else "a b c d e f g h"
+    rows = str(board).splitlines()
+    ranks = range(8, 0, -1)
+    if flipped:
+        rows = [" ".join(reversed(row.split())) for row in reversed(rows)]
+        ranks = range(1, 9)
+    print(f"\n   {labels}")
     print("  +-----------------+")
-    for rank, row in zip(range(8, 0, -1), str(board).splitlines()):
+    for rank, row in zip(ranks, rows):
         print(f"{rank} | {row} | {rank}")
     print("  +-----------------+")
-    print("   a b c d e f g h")
+    print(f"   {labels}")
 
 
-def get_move(board, *, on_save=None):
+def get_move(board, *, on_save=None, render_board=None):
     """Return a legal move, a claimed draw outcome, or None after undo."""
     while True:
         move_input = input("\nEnter your move: ").strip()
@@ -154,8 +171,13 @@ def get_move(board, *, on_save=None):
             print("\nNo draw can be claimed in this position.\n")
         elif command == "save" and on_save is not None:
             on_save()
+        elif command == "flip" and render_board is not None:
+            render_board(flip=True)
         elif command in {"c", "clear"}:
-            display_board(board)
+            if render_board is None:
+                display_board(board)
+            else:
+                render_board()
         else:
             try:
                 move = board.parse_san(move_input)
