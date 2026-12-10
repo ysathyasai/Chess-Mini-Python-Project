@@ -33,6 +33,7 @@ Enter moves in standard algebraic notation: `e4`, `Nf3`, `Nxf6`, `O-O` or `e8=Q`
 | `u`, `undo` | Undo one move and return the turn to that player |
 | `c`, `clear` | Redraw the board |
 | `save` | Export the moves played so far and keep playing |
+| `history` | Show numbered moves played so far without saving or changing turns |
 | `moves` | List legal moves in notation you can type back in |
 | `claim` | Claim a draw based on the current position |
 | `q`, `e`, `exit` | Quit without writing another file |

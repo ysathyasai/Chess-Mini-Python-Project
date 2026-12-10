@@ -328,3 +328,34 @@ class TerminalChessTests(unittest.TestCase):
             self.assertNotEqual(first, second)
             self.assertEqual(first.read_text(encoding="utf-8"), "unfinished\n")
             self.assertEqual(second.read_text(encoding="utf-8"), "finished\n")
+
+    def test_history_before_the_first_move_does_not_consume_turn(self):
+        board = chess.Board()
+        with patch("builtins.input", side_effect=[" HiStOrY ", "e4"]), patch("sys.stdout", new=io.StringIO()) as printed:
+            move = get_move(board)
+        self.assertIn("No moves played yet.", printed.getvalue())
+        self.assertNotIn("Invalid or illegal move", printed.getvalue())
+        self.assertEqual(move, chess.Move.from_uci("e2e4"))
+        self.assertEqual(board.fen(), chess.STARTING_FEN)
+        self.assertEqual(board.move_stack, [])
+
+    def test_history_shows_resumed_moves_and_excludes_an_undone_move(self):
+        original = play(chess.Board(), "e4 e5 Nf3 Nc6 Bb5")
+        with TemporaryDirectory() as folder:
+            snapshot = Path(folder) / "snapshot.pgn"
+            snapshot.write_text(generate_pgn(original, "One", "Two"), encoding="utf-8")
+            restored, _, _, _ = load_snapshot(snapshot)
+        before = restored.fen()
+        with patch("builtins.input", side_effect=["history", "undo"]), patch("sys.stdout", new=io.StringIO()) as printed:
+            self.assertIsNone(get_move(restored))
+        self.assertIn("1. e4 e5 2. Nf3 Nc6 3. Bb5", printed.getvalue())
+        self.assertNotIn("Invalid or illegal move", printed.getvalue())
+        self.assertNotEqual(restored.fen(), before)
+        after = restored.fen()
+        with patch("builtins.input", side_effect=["history", "Bc4"]), patch("sys.stdout", new=io.StringIO()) as printed:
+            move = get_move(restored)
+        self.assertIn("1. e4 e5 2. Nf3 Nc6", printed.getvalue())
+        self.assertNotIn("Bb5", printed.getvalue())
+        self.assertEqual(move, chess.Move.from_uci("f1c4"))
+        self.assertEqual(restored.fen(), after)
+        self.assertEqual(restored.move_stack, original.move_stack[:-1])

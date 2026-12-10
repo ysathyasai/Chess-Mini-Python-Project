@@ -6,6 +6,7 @@ import io
 import os
 from pathlib import Path
 import sys
+from textwrap import fill
 
 import chess
 import chess.pgn
@@ -99,6 +100,7 @@ def display_help_menu():
     print("u / undo                  Undo the last move")
     print("c / clear                 Redraw the board")
     print("save                      Save current moves as PGN and keep playing")
+    print("history                   Show moves already played")
     print("moves                     List legal moves in algebraic notation")
     print("claim                     Claim a draw in the current position")
     print("q / e / exit              Quit without saving\n")
@@ -133,6 +135,12 @@ def get_move(board, *, on_save=None):
         elif command in {"exit", "q", "e"}:
             print("\nGame exited. Thanks for playing!\n")
             raise SystemExit(0)
+        elif command == "history":
+            if board.move_stack:
+                print("\nMove history:")
+                print(fill(board.root().variation_san(board.move_stack), width=76))
+            else:
+                print("\nNo moves played yet.")
         elif command == "moves":
             moves = sorted(board.san(move) for move in list(board.legal_moves))
             print(f"\nLegal moves ({len(moves)}):")
