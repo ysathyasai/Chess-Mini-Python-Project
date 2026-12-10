@@ -25,6 +25,14 @@ DRAW_MESSAGES = {
 }
 
 
+class AgreedDraw:
+    """A draw accepted by both players, not determined by the board."""
+
+    @staticmethod
+    def result():
+        return "1/2-1/2"
+
+
 def clear_terminal():
     if sys.stdout.isatty() and (os.name == "nt" or os.environ.get("TERM", "dumb") != "dumb"):
         os.system("cls" if os.name == "nt" else "clear")
@@ -71,7 +79,7 @@ def main(resume=None):
         move = get_move(
             board, on_save=save_snapshot, render_board=render_board, redo_stack=redo_stack
         )
-        if isinstance(move, chess.Outcome):
+        if isinstance(move, (chess.Outcome, AgreedDraw)):
             outcome = move
             break
         if move is not None:
@@ -92,6 +100,8 @@ def main(resume=None):
 
 
 def describe_outcome(outcome):
+    if isinstance(outcome, AgreedDraw):
+        return "Draw by agreement."
     if outcome.termination == chess.Termination.CHECKMATE:
         winner = "White" if outcome.winner == chess.WHITE else "Black"
         return f"Checkmate! {winner} wins!"
@@ -117,6 +127,7 @@ def display_help_menu():
     print("flip                      Switch between White and Black board views")
     print("history                   Show moves already played")
     print("moves                     List legal moves in algebraic notation")
+    print("offer draw                Ask the other player to agree to a draw")
     print("claim                     Claim a draw in the current position")
     print("q / e / exit              Quit without saving\n")
 
@@ -143,7 +154,7 @@ def display_board(board, *, clear=True, flipped=False, show_check=True):
 
 
 def get_move(board, *, on_save=None, render_board=None, redo_stack=None):
-    """Return a legal move, a claimed draw outcome, or None after undo."""
+    """Return a legal move, a draw outcome, or None after undo."""
     while True:
         move_input = input("\nEnter your move: ").strip()
         command = move_input.lower()
@@ -178,6 +189,15 @@ def get_move(board, *, on_save=None, render_board=None, redo_stack=None):
             print(f"\nLegal moves ({len(moves)}):")
             for start in range(0, len(moves), 10):
                 print(" ".join(moves[start:start + 10]))
+        elif command == "offer draw":
+            if len(board.move_stack) < 2:
+                print("\nBoth players must move before offering a draw.\n")
+                continue
+            offerer, opponent = ("White", "Black") if board.turn else ("Black", "White")
+            answer = input(f"\n{opponent}, accept {offerer}'s draw offer? [y/N] ").strip().lower()
+            if answer in {"y", "yes"}:
+                return AgreedDraw()
+            print("\nDraw offer declined.\n")
         elif command == "claim":
             if board.is_fifty_moves():
                 return chess.Outcome(chess.Termination.FIFTY_MOVES, None)
