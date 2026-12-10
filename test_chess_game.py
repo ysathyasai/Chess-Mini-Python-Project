@@ -12,7 +12,7 @@ from unittest.mock import patch
 import chess
 import chess.pgn
 
-from chess_game import describe_outcome, generate_pgn, get_move, load_snapshot, main, save_pgn
+from chess_game import describe_outcome, generate_pgn, get_move, load_snapshot, main, report_pgn_save, save_pgn
 
 
 def play(board, moves):
@@ -435,3 +435,48 @@ class TerminalChessTests(unittest.TestCase):
             self.assertIn("No moves to redo.", resumed.stdout)
             self.assertIn("Current turn: Black", resumed.stdout)
             self.assertEqual(list(snapshot.parent.glob("*.pgn")), [snapshot])
+
+    def test_failed_save_cleans_only_its_partial_file_and_keeps_the_turn(self):
+        board = play(chess.Board(), "e4")
+        before = board.fen()
+        with TemporaryDirectory() as folder, temporary_working_directory(folder):
+            previous = save_pgn("previous snapshot")
+            real_open = Path.open
+
+            def fail_on_write(path, mode, **kwargs):
+                output = real_open(path, mode, **kwargs)
+                real_write = output.write
+
+                def write_partial(text):
+                    real_write(text[:4])
+                    raise OSError("synthetic write failure after partial write")
+
+                output.write = write_partial
+                return output
+
+            with patch.object(Path, "open", fail_on_write), patch("sys.stderr", new=io.StringIO()) as errors:
+                with patch("builtins.input", side_effect=["save", "e5"]):
+                    move = get_move(board, on_save=lambda: report_pgn_save("new snapshot"))
+
+            self.assertIn("synthetic write failure", errors.getvalue())
+            self.assertEqual(board.fen(), before)
+            self.assertEqual(move, chess.Move.from_uci("e7e5"))
+            self.assertEqual(list(previous.parent.glob("*.pgn")), [previous])
+            self.assertEqual(previous.read_text(encoding="utf-8"), "previous snapshot\n")
+
+    def test_interrupted_save_propagates_interrupt_without_leaving_empty_pgn(self):
+        real_open = Path.open
+
+        def interrupted(path, mode, **kwargs):
+            output = real_open(path, mode, **kwargs)
+
+            def interrupt(_):
+                raise KeyboardInterrupt
+
+            output.write = interrupt
+            return output
+
+        with TemporaryDirectory() as folder, temporary_working_directory(folder):
+            with patch.object(Path, "open", interrupted), self.assertRaises(KeyboardInterrupt):
+                save_pgn("unfinished")
+            self.assertFalse(list(Path("Chess_PGN").glob("*.pgn")))
