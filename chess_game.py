@@ -270,7 +270,7 @@ def load_snapshot(path):
 def report_pgn_save(pgn):
     try:
         path = save_pgn(pgn)
-    except OSError as error:
+    except (OSError, UnicodeError) as error:
         print(f"\nCould not save the game: {error}\n", file=sys.stderr)
     else:
         print(f"\nGame saved to '{path}'.\n")
@@ -288,8 +288,16 @@ def save_pgn(pgn):
         except FileExistsError:
             # Two saves can happen in one clock tick, especially on Windows.
             continue
-        with output:
-            output.write(pgn + "\n")
+        try:
+            with output:
+                output.write(pgn + "\n")
+        except (OSError, UnicodeError, KeyboardInterrupt):
+            # Only remove the file this attempt created. Preserve the original error.
+            try:
+                path.unlink()
+            except OSError:
+                pass
+            raise
         return path
     raise FileExistsError("Could not find an unused PGN filename for this timestamp.")
 
