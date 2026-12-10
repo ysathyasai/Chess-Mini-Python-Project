@@ -54,11 +54,11 @@ def main(resume=None):
 
     flipped = False
 
-    def render_board(*, clear=True, flip=False):
+    def render_board(*, clear=True, flip=False, show_check=True):
         nonlocal flipped
         if flip:
             flipped = not flipped
-        display_board(board, clear=clear, flipped=flipped)
+        display_board(board, clear=clear, flipped=flipped, show_check=show_check)
         if flip:
             print(f"Board view: {'Black' if flipped else 'White'}.")
 
@@ -74,7 +74,7 @@ def main(resume=None):
         if move is not None:
             board.push(move)
 
-    render_board()
+    render_board(show_check=False)
     print(f"\n{describe_outcome(outcome)}\n")
     pgn = generate_pgn(board, white_player, black_player, outcome=outcome, game_date=game_date)
     print("\nPGN for the game:\n")
@@ -117,7 +117,7 @@ def display_help_menu():
     print("q / e / exit              Quit without saving\n")
 
 
-def display_board(board, *, clear=True, flipped=False):
+def display_board(board, *, clear=True, flipped=False, show_check=True):
     if clear:
         clear_terminal()
     labels = "h g f e d c b a" if flipped else "a b c d e f g h"
@@ -132,6 +132,10 @@ def display_board(board, *, clear=True, flipped=False):
         print(f"{rank} | {row} | {rank}")
     print("  +-----------------+")
     print(f"   {labels}")
+    if show_check and board.is_check():
+        color = "White" if board.turn else "Black"
+        square = chess.square_name(board.king(board.turn))
+        print(f"{color} king on {square} is in check.")
 
 
 def get_move(board, *, on_save=None, render_board=None):

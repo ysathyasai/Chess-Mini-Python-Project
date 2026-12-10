@@ -112,6 +112,7 @@ class TerminalChessTests(unittest.TestCase):
             )
             self.assertEqual(completed.returncode, 0, completed.stderr)
             self.assertIn("Checkmate! Black wins!", completed.stdout)
+            self.assertNotIn("is in check.", completed.stdout)
             self.assertIn('[White "వైట్"]', completed.stdout)
             self.assertNotIn("PGN preview unavailable", completed.stdout)
             self.assertEqual(completed.stderr, "")
@@ -387,3 +388,24 @@ class TerminalChessTests(unittest.TestCase):
             self.assertIn("3 | . . . . . N . . | 3", restored)
             self.assertIn("Current turn: Black", restored)
             self.assertFalse((Path(folder) / "Chess_PGN").exists())
+
+    def test_check_warning_follows_board_redraws_and_clears_after_escape(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        with TemporaryDirectory() as folder:
+            completed = subprocess.run(
+                [sys.executable, str(script)],
+                input="\nOne\nTwo\ne4\nd5\nBb5+\nflip\nclear\nc6\nhistory\nclear\nq\n",
+                encoding="utf-8", capture_output=True, cwd=folder, timeout=10,
+            )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.stderr, "")
+        self.assertNotIn("Invalid or illegal move", completed.stdout)
+        notice = "Black king on e8 is in check."
+        self.assertEqual(completed.stdout.count(notice), 3)
+        # Use move history to locate the post-escape text without a timing assumption.
+        before, marker, after = completed.stdout.partition("1. e4 d5 2. Bb5+ c6")
+        self.assertTrue(marker)
+        self.assertEqual(before.count(notice), 3)
+        self.assertNotIn("is in check.", after)
+        self.assertIn("h g f e d c b a", after)
+        self.assertTrue(after.endswith("Game exited. Thanks for playing!\n\n"))
