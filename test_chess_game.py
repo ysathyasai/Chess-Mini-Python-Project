@@ -15,6 +15,9 @@ import chess.pgn
 from chess_game import describe_outcome, generate_pgn, get_move, load_snapshot, main, report_pgn_save, save_pgn
 
 
+MOVE_ERROR_PATTERN = r"Invalid move notation|Illegal move in this position|Ambiguous move|Passing is not allowed"
+
+
 def play(board, moves):
     for move in moves.split():
         board.push_san(move)
@@ -96,7 +99,8 @@ class TerminalChessTests(unittest.TestCase):
         with patch("builtins.input", side_effect=["undo", "--", "e5", "e4"]), patch("sys.stdout", new=io.StringIO()) as printed:
             board.push(get_move(board))
         self.assertIn("No moves to undo", printed.getvalue())
-        self.assertEqual(printed.getvalue().count("Invalid or illegal move"), 2)
+        self.assertIn("Passing is not allowed", printed.getvalue())
+        self.assertIn("Illegal move in this position", printed.getvalue())
         with patch("builtins.input", return_value="U"), patch("sys.stdout", new=io.StringIO()):
             self.assertIsNone(get_move(board))
         self.assertEqual(board.fen(), chess.STARTING_FEN)
@@ -144,7 +148,7 @@ class TerminalChessTests(unittest.TestCase):
             )
             self.assertEqual(completed.returncode, 0, completed.stderr)
             self.assertEqual(completed.stderr, "")
-            self.assertNotIn("Invalid or illegal move", completed.stdout)
+            self.assertNotRegex(completed.stdout, MOVE_ERROR_PATTERN)
             self.assertEqual(completed.stdout.count("Game saved to"), 1)
             self.assertTrue(completed.stdout.endswith("Game exited. Thanks for playing!\n\n"))
             self.assertIn("Current turn: Black", completed.stdout.split("Game saved to", 1)[1])
@@ -166,7 +170,7 @@ class TerminalChessTests(unittest.TestCase):
             )
             self.assertEqual(completed.returncode, 0)
             self.assertIn("Could not save the game", completed.stderr)
-            self.assertNotIn("Invalid or illegal move", completed.stdout)
+            self.assertNotRegex(completed.stdout, MOVE_ERROR_PATTERN)
             self.assertEqual(completed.stdout.count("Current turn: White"), 2)
             self.assertIn("Game exited", completed.stdout)
             self.assertEqual(obstacle.read_text(encoding="utf-8"), "synthetic existing file")
@@ -183,7 +187,7 @@ class TerminalChessTests(unittest.TestCase):
             self.assertEqual(completed.returncode, 0, completed.stderr)
             self.assertEqual(completed.stderr, "")
             self.assertEqual(completed.stdout.count("No draw can be claimed"), 1)
-            self.assertNotIn("Invalid or illegal move", completed.stdout)
+            self.assertNotRegex(completed.stdout, MOVE_ERROR_PATTERN)
             self.assertIn("Draw claimed by threefold repetition.", completed.stdout)
             self.assertIn("Would you like to save this game?", completed.stdout)
             snapshot, final = sorted((Path(folder) / "Chess_PGN").glob("*.pgn"))
@@ -239,7 +243,7 @@ class TerminalChessTests(unittest.TestCase):
         with patch("builtins.input", side_effect=[" MoVeS ", "Ndf3"]), patch("sys.stdout", new=io.StringIO()) as printed:
             move = get_move(board)
         output = printed.getvalue()
-        self.assertNotIn("Invalid or illegal move", output)
+        self.assertNotRegex(output, MOVE_ERROR_PATTERN)
         choices = output.split("Legal moves (29):", 1)[1].split()
         self.assertEqual(choices, sorted(choices))
         self.assertEqual(len(set(choices)), 29)
@@ -335,7 +339,7 @@ class TerminalChessTests(unittest.TestCase):
         with patch("builtins.input", side_effect=[" HiStOrY ", "e4"]), patch("sys.stdout", new=io.StringIO()) as printed:
             move = get_move(board)
         self.assertIn("No moves played yet.", printed.getvalue())
-        self.assertNotIn("Invalid or illegal move", printed.getvalue())
+        self.assertNotRegex(printed.getvalue(), MOVE_ERROR_PATTERN)
         self.assertEqual(move, chess.Move.from_uci("e2e4"))
         self.assertEqual(board.fen(), chess.STARTING_FEN)
         self.assertEqual(board.move_stack, [])
@@ -350,7 +354,7 @@ class TerminalChessTests(unittest.TestCase):
         with patch("builtins.input", side_effect=["history", "undo"]), patch("sys.stdout", new=io.StringIO()) as printed:
             self.assertIsNone(get_move(restored))
         self.assertIn("1. e4 e5 2. Nf3 Nc6 3. Bb5", printed.getvalue())
-        self.assertNotIn("Invalid or illegal move", printed.getvalue())
+        self.assertNotRegex(printed.getvalue(), MOVE_ERROR_PATTERN)
         self.assertNotEqual(restored.fen(), before)
         after = restored.fen()
         with patch("builtins.input", side_effect=["history", "Bc4"]), patch("sys.stdout", new=io.StringIO()) as printed:
@@ -371,7 +375,7 @@ class TerminalChessTests(unittest.TestCase):
             )
             self.assertEqual(completed.returncode, 0, completed.stderr)
             self.assertEqual(completed.stderr, "")
-            self.assertNotIn("Invalid or illegal move", completed.stdout)
+            self.assertNotRegex(completed.stdout, MOVE_ERROR_PATTERN)
             original, _, remaining = completed.stdout.partition("Board view: Black.")
             flipped, _, restored = remaining.partition("Board view: White.")
             self.assertIn("a b c d e f g h", original)
@@ -399,7 +403,7 @@ class TerminalChessTests(unittest.TestCase):
             )
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(completed.stderr, "")
-        self.assertNotIn("Invalid or illegal move", completed.stdout)
+        self.assertNotRegex(completed.stdout, MOVE_ERROR_PATTERN)
         notice = "Black king on e8 is in check."
         self.assertEqual(completed.stdout.count(notice), 3)
         # Use move history to locate the post-escape text without a timing assumption.
@@ -420,7 +424,7 @@ class TerminalChessTests(unittest.TestCase):
             )
             self.assertEqual(completed.returncode, 0, completed.stderr)
             self.assertEqual(completed.stderr, "")
-            self.assertNotIn("Invalid or illegal move", completed.stdout)
+            self.assertNotRegex(completed.stdout, MOVE_ERROR_PATTERN)
             self.assertEqual(completed.stdout.count("No moves to redo."), 2)
             self.assertEqual(completed.stdout.count("Move restored."), 2)
             self.assertIn("1. e4 e5 2. Nf3", completed.stdout)
@@ -480,3 +484,25 @@ class TerminalChessTests(unittest.TestCase):
             with patch.object(Path, "open", interrupted), self.assertRaises(KeyboardInterrupt):
                 save_pgn("unfinished")
             self.assertFalse(list(Path("Chess_PGN").glob("*.pgn")))
+
+    def test_move_errors_explain_what_to_fix_without_changing_turn(self):
+        board = chess.Board("4k3/P7/8/8/8/8/3N3N/R3K2R w KQ - 0 1")
+        before = board.fen()
+        with patch("builtins.input", side_effect=["not-a-move\x01", "e4", "Nf3", "--", "Ndf3"]), patch(
+            "sys.stdout", new=io.StringIO()
+        ) as printed:
+            move = get_move(board)
+
+        lines = [line for line in printed.getvalue().splitlines() if line]
+        self.assertEqual(len(lines), 4)
+        self.assertIn("Invalid move notation", lines[0])
+        self.assertIn("e4", lines[0])
+        self.assertIn("Illegal move in this position", lines[1])
+        self.assertIn("moves", lines[1])
+        self.assertIn("Ambiguous move", lines[2])
+        self.assertIn("starting file or rank", lines[2])
+        self.assertIn("Passing is not allowed", lines[3])
+        self.assertNotIn("\x01", printed.getvalue())
+        self.assertEqual(move, chess.Move.from_uci("d2f3"))
+        self.assertEqual(board.fen(), before)
+        self.assertEqual(board.move_stack, [])
