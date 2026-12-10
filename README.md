@@ -24,6 +24,8 @@ python chess_game.py
 
 ## Play
 
+Run `python chess_game.py --no-clear` to keep previous boards and messages in your terminal scrollback, including when you use `clear` to redraw the board.
+
 Enter moves in standard algebraic notation: `e4`, `Nf3`, `Nxf6`, `O-O` or `e8=Q`. White moves first. When a king is in check, the board prints its color and square in plain text; checkmate ends the match. If you are unsure how to write a move, type `moves` and copy its notation from the list. For example, `Ndf3` specifies the knight on the d-file when both knights could reach f3.
 
 | Command | Action |
