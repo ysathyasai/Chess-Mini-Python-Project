@@ -22,6 +22,8 @@ python -m pip install -r requirements.txt
 python chess_game.py
 ```
 
+To install the `terminal-chess` command instead, run `python -m pip install .` from the clone in your active virtual environment. While that environment is active, `terminal-chess` works from any directory and accepts the same options as `python chess_game.py`. The default save folder is relative to where you run the command.
+
 ## Play
 
 Run `python chess_game.py --no-clear` to keep previous boards and messages in your terminal scrollback, including when you use `clear` to redraw the board.

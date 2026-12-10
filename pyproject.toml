@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sathya-sai-terminal-chess"
+version = "0.1.0"
+description = "Local two-player chess in a terminal"
+readme = "README.md"
+requires-python = ">=3.8"
+dynamic = ["dependencies"]
+
+[project.scripts]
+terminal-chess = "chess_game:cli"
+
+[tool.setuptools]
+py-modules = ["chess_game"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
