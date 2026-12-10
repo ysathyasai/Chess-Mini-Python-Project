@@ -1,15 +1,15 @@
-# Chess | Mini Python-Project
+# Terminal Chess
 
 [![Made with Python](https://img.shields.io/badge/Made%20with-Python-1f425f.svg)](https://www.python.org/)
 [![Apache License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-Play local, two-player chess in one terminal. The app handles the prompts, board display, undo and saves; [python-chess](https://python-chess.readthedocs.io/en/stable/) checks moves and determines who won or why the game was drawn. No engine opponent or network connection is needed after installation.
+Play two-player chess on one keyboard, save a match midway, and resume it later. Play and saving work offline after installation. There is no engine opponent, online play, or chess clock.
 
-## Run it
+## Quickstart
 
-With Python 3.8 or newer:
+You need Git and Python 3.8 or newer.
 
-```bash
+```sh
 git clone https://github.com/ysathyasai/Chess-Mini-Python-Project.git
 cd Chess-Mini-Python-Project
 python -m venv .venv
@@ -17,60 +17,56 @@ python -m venv .venv
 
 Activate the virtual environment with `source .venv/bin/activate` (Bash) or `.\.venv\Scripts\Activate.ps1` (PowerShell), then run:
 
-```bash
-python -m pip install -r requirements.txt
-python chess_game.py
+```sh
+python -m pip install .
+terminal-chess
 ```
 
-To install the `terminal-chess` command instead, run `python -m pip install .` from the clone in your active virtual environment. While that environment is active, `terminal-chess` works from any directory and accepts the same options as `python chess_game.py`. The default save folder is relative to where you run the command.
+The command works from any directory while that environment is active. To run directly from the clone instead, install with `python -m pip install -r requirements.txt` and use `python chess_game.py` in place of `terminal-chess` in the examples.
 
-## Play
+## Try a save and resume
 
-Run `python chess_game.py --no-clear` to keep previous boards and messages in your terminal scrollback, including when you use `clear` to redraw the board.
+1. Start `terminal-chess --no-clear`. Press Enter at the welcome screen, then enter a name for White and Black.
+2. At successive move prompts, enter `f3`, `e5`, and `g4`. Type `save` and copy the PGN path from the confirmation. Black is still to move. Type `q` to leave.
+3. Start `terminal-chess --resume "YOUR_SNAPSHOT.pgn" --no-clear`, replacing `YOUR_SNAPSHOT.pgn` with the path you copied. Enter `Qh4#` to checkmate as Black. Answer `y` at the save prompt.
 
-Enter moves in standard algebraic notation: `e4`, `Nf3`, `Nxf6`, `O-O` or `e8=Q`. White moves first. When a king is in check, the board prints its color and square in plain text; checkmate ends the match. If you are unsure how to write a move, type `moves` and copy its notation from the list. For example, `Ndf3` specifies the knight on the d-file when both knights could reach f3.
+There are now two PGNs: the unchanged snapshot has three moves and result `*` (unfinished), and the finished game has four moves and result `0-1`. By default, saves go to `Chess_PGN/` relative to where you run the command. To choose an existing folder, pass `--save-dir "saved games"` when starting or resuming.
+
+Resume accepts one unedited unfinished PGN saved by this app. It restores the players, date, moves and turn. Finished games and third-party PGNs are not supported for resume. Quitting or closing input does not save automatically. If a terminal cannot display a name, the preview may be skipped, but a successful save preserves it in UTF-8.
+
+## Moves and commands
+
+Enter a move in standard algebraic notation, such as `e4`, `Nf3`, `Nxf6`, `O-O`, or `e8=Q`. White moves first. Commands go at the same prompt but do not take a turn, except that undo and redo change the current position. Type `moves` for notation you can enter directly. For instance, `Ndf3` picks the knight on the d-file when two knights can reach f3.
 
 | Command | Action |
 | --- | --- |
 | `h`, `help` | List commands |
 | `i`, `ins`, `instructions` | Show notation examples |
-| `u`, `undo` | Undo one move and return the turn to that player |
-| `redo` | Restore an undone move in the current session |
-| `c`, `clear` | Redraw the board |
-| `save` | Export the moves played so far and keep playing |
-| `flip` | Rotate the displayed board without changing the turn or coordinates |
-| `pieces` | List each side’s pieces and their squares without reading the grid |
-| `history` | Show numbered moves played so far without saving or changing turns |
-| `moves` | List legal moves in notation you can type back in |
-| `offer draw` | Ask the other player to accept a draw |
-| `claim` | Claim a draw based on the current position |
-| `claim <move>` | Claim a draw based on a particular legal move without playing it |
-| `q`, `e`, `exit` | Quit without writing another file |
+| `moves` | List legal choices in algebraic notation |
+| `pieces` | Read each side’s pieces and their squares as text |
+| `history` | Read numbered moves already played |
+| `flip` | Switch the view without changing square names |
+| `c`, `clear` | Redraw, keeping scrollback if you started with `--no-clear` |
+| `u`, `undo` | Take back the last move |
+| `redo` | Restore an undone move; a new legal move clears the redo list |
+| `save` | Write an unfinished PGN and keep playing |
+| `offer draw` | Ask the other player at the same terminal to accept a draw |
+| `claim` | Claim an eligible draw in the current position |
+| `claim <move>` | Claim an eligible draw based on one intended move without playing it |
+| `q`, `e`, `exit` | Quit without saving |
 
-After one or more undos, repeat `redo` to restore moves in their original order. Entering a new legal move clears the redo list; it is not stored in snapshots.
+## How it works
 
-The game ends automatically on checkmate, stalemate, insufficient material, fivefold repetition, or 75 moves without a pawn move or capture. If the current position has already occurred three times, or both players have completed 50 moves since the last capture or pawn move, the player to move can type `claim` to end the game as a draw. If a specific legal move would meet either condition, name it after `claim` (for example, `claim Ng8`). The board and move list do not change. Unlike tournament procedure, this local game does not force the intended move or apply a clock penalty after a rejected claim ([FIDE Articles 9.2–9.5](https://handbook.fide.com/chapter/e012023)).
-
-For local play, type `offer draw` after both players have moved. The other player answers at the same terminal. A yes ends the game as a draw; a decline leaves the offerer to move. This is separate from a rules-based claim and does not implement tournament offer procedures.
-
-Type `save` at a move prompt to write a snapshot under `Chess_PGN/`. Its PGN result is `*` (unfinished), and the same player still moves next. After a finished game, enter `y` to save its final result. If the terminal cannot display a player name, the PGN preview may be skipped, but saving still preserves the name in UTF-8. Quitting or closing stdin does not save automatically.
-
-To resume, pass the path to an unfinished snapshot you saved with `save`:
-
-```bash
-python chess_game.py --resume "Chess_PGN/chess_game_YYYYMMDD_HHMMSS_ffffff.pgn"
-```
-
-Use your actual filename. The game resumes with the same players, moves and turn. The original snapshot is not modified. Resume accepts one unedited, unfinished PGN from this app, not finished games, edited files or third-party imports.
-
-Both kinds of saves go to `Chess_PGN/` by default. To use another existing folder, start with `python chess_game.py --save-dir "saved games"`. This also works with `--resume` and never modifies the snapshot you loaded.
+- [`chess_game.py`](chess_game.py) handles the command line, board views, undo and redo, and reading and writing PGNs. [python-chess](https://python-chess.readthedocs.io/en/stable/) parses moves and evaluates automatic endings: checkmate, stalemate, insufficient material, fivefold repetition and the 75-move rule. The dependency is pinned once in [`requirements.txt`](requirements.txt) and used by the [local package](pyproject.toml).
+- Threefold repetition and the 50-move rule need an explicit claim. When a player names a move, the app tests only that move on a copy of the board, including its move history. An agreed draw is separate and needs both players to have moved, then the other player’s explicit acceptance. This is local play: a rejected claim does not force the intended move or carry a clock penalty. See [FIDE’s draw rules](https://handbook.fide.com/chapter/e012023) for the tournament procedures.
+- PGN snapshots contain the active move history, not the undone moves waiting to be redone. Resume checks the replay from the standard starting position and rejects histories that continue past an automatic game ending. Saving creates a separate file rather than overwriting any prior save.
 
 ## Verify
 
-The [Python tests workflow](.github/workflows/python-tests.yml) runs the suite on Linux with Python 3.8 and on Windows with Python 3.12 for PRs into `main` and pushes to `main`. Run the same tests locally after installing the dependency:
+Run this from the clone after installation:
 
-```bash
+```sh
 python -m unittest -v
 ```
 
-The tests cover automatic outcomes, draw claims, legal promotion, undo, and replay of both mid-game and finished PGNs saved by the terminal app.
+The [GitHub Actions workflow](.github/workflows/python-tests.yml) tests installation, command availability and the full suite on Linux (Python 3.8) and Windows (Python 3.12). The [tests](test_chess_game.py) cover moves and game endings, the same save/resume sequence shown above, invalid snapshots, temporary file failures and legacy terminal encodings.
