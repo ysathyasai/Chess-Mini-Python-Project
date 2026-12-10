@@ -38,7 +38,7 @@ def clear_terminal():
         os.system("cls" if os.name == "nt" else "clear")
 
 
-def main(resume=None):
+def main(resume=None, *, save_dir=None):
     if resume is not None:
         board, white_player, black_player, game_date = load_snapshot(resume)
     else:
@@ -58,7 +58,7 @@ def main(resume=None):
     display_instructions()
 
     def save_snapshot():
-        report_pgn_save(generate_pgn(board, white_player, black_player, game_date=game_date))
+        report_pgn_save(generate_pgn(board, white_player, black_player, game_date=game_date), directory=save_dir)
 
     flipped = False
 
@@ -95,7 +95,7 @@ def main(resume=None):
         print("PGN preview unavailable: this terminal cannot display all characters. You can still save the full game.")
 
     if input("\nWould you like to save this game? (y/n): ").strip().lower() == "y":
-        report_pgn_save(pgn)
+        report_pgn_save(pgn, directory=save_dir)
     print("\nGame Over. Thanks for playing!\n")
 
 
@@ -307,18 +307,27 @@ def load_snapshot(path):
     return board, white, black, game_date
 
 
-def report_pgn_save(pgn):
+def report_pgn_save(pgn, *, directory=None):
     try:
-        path = save_pgn(pgn)
+        path = save_pgn(pgn, directory=directory)
     except (OSError, UnicodeError) as error:
-        print(f"\nCould not save the game: {error}\n", file=sys.stderr)
+        print_save_status(f"Could not save the game: {error}", stream=sys.stderr)
     else:
-        print(f"\nGame saved to '{path}'.\n")
+        print_save_status(f"Game saved to '{path}'.", stream=sys.stdout)
 
 
-def save_pgn(pgn):
-    folder = Path("Chess_PGN")
-    folder.mkdir(exist_ok=True)
+def print_save_status(message, *, stream):
+    try:
+        print(f"\n{message}\n", file=stream)
+    except UnicodeEncodeError:
+        escaped = message.encode("ascii", "backslashreplace").decode("ascii")
+        print(f"\n{escaped}\n", file=stream)
+
+
+def save_pgn(pgn, *, directory=None):
+    folder = Path("Chess_PGN") if directory is None else directory
+    if directory is None:
+        folder.mkdir(exist_ok=True)
     stem = f"chess_game_{datetime.now():%Y%m%d_%H%M%S_%f}"
     for index in range(1000):
         suffix = f"_{index:03d}" if index else ""
@@ -345,9 +354,17 @@ def save_pgn(pgn):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--resume", type=Path, metavar="PGN", help="resume an unfinished PGN saved by this app")
+    parser.add_argument("--save-dir", type=Path, metavar="DIRECTORY", help="save PGNs in an existing directory")
     arguments = parser.parse_args()
+    if arguments.save_dir is not None:
+        try:
+            valid_save_dir = arguments.save_dir.is_dir()
+        except OSError:
+            valid_save_dir = False
+        if not valid_save_dir:
+            parser.error("--save-dir must point to an existing directory")
     try:
-        main(arguments.resume)
+        main(arguments.resume, save_dir=arguments.save_dir)
     except SnapshotError as error:
         parser.exit(2, f"Could not resume: {error}\n")
     except (EOFError, KeyboardInterrupt):

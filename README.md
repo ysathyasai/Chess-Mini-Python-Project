@@ -58,6 +58,8 @@ python chess_game.py --resume "Chess_PGN/chess_game_YYYYMMDD_HHMMSS_ffffff.pgn"
 
 Use your actual filename. The game resumes with the same players, moves and turn. The original snapshot is not modified. Resume accepts one unedited, unfinished PGN from this app, not finished games, edited files or third-party imports.
 
+Both kinds of saves go to `Chess_PGN/` by default. To use another existing folder, start with `python chess_game.py --save-dir "saved games"`. This also works with `--resume` and never modifies the snapshot you loaded.
+
 ## Verify
 
 The [Python tests workflow](.github/workflows/python-tests.yml) runs the suite on Linux with Python 3.8 and on Windows with Python 3.12 for PRs into `main` and pushes to `main`. Run the same tests locally after installing the dependency:

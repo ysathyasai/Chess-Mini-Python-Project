@@ -567,3 +567,66 @@ class TerminalChessTests(unittest.TestCase):
         self.assertEqual(board.halfmove_clock, 99)
         board.push(move)
         self.assertEqual(board.outcome().termination, chess.Termination.CHECKMATE)
+
+    def test_output_directory_applies_to_snapshots_and_resumed_final_saves(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        with TemporaryDirectory() as base:
+            base = Path(base)
+            cwd = base / "launch folder"
+            output = base / "saved games"
+            cwd.mkdir()
+            output.mkdir()
+            default_obstacle = cwd / "Chess_PGN"
+            default_obstacle.write_text("keep me", encoding="utf-8")
+            initial = subprocess.run(
+                [sys.executable, str(script), "--save-dir", str(output)],
+                input="\nOne\nTwo\nf3\ne5\ng4\nsave\nq\n",
+                encoding="utf-8", capture_output=True, cwd=cwd, timeout=10,
+            )
+            self.assertEqual(initial.returncode, 0, initial.stderr)
+            self.assertEqual(initial.stderr, "")
+            snapshot, = output.glob("*.pgn")
+            original = snapshot.read_bytes()
+            finished = subprocess.run(
+                [sys.executable, str(script), "--resume", str(snapshot), "--save-dir", str(output)],
+                input="Qh4#\ny\n", encoding="utf-8", capture_output=True, cwd=cwd, timeout=10,
+            )
+            self.assertEqual(finished.returncode, 0, finished.stderr)
+            self.assertIn("Checkmate! Black wins!", finished.stdout)
+            self.assertEqual(snapshot.read_bytes(), original)
+            final, = set(output.glob("*.pgn")) - {snapshot}
+            self.assert_pgn_roundtrip(
+                final.read_text(encoding="utf-8"), play(chess.Board(), "f3 e5 g4 Qh4#"), "0-1"
+            )
+            self.assertEqual(default_obstacle.read_text(encoding="utf-8"), "keep me")
+
+    def test_bad_output_directory_is_reported_without_creating_a_new_game(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        with TemporaryDirectory() as base:
+            base = Path(base)
+            regular_file = base / "keep me.txt"
+            regular_file.write_text("keep me", encoding="utf-8")
+            for invalid in (regular_file, base / "missing folder"):
+                with self.subTest(path=invalid):
+                    result = subprocess.run(
+                        [sys.executable, str(script), "--save-dir", str(invalid)],
+                        input="", encoding="utf-8", capture_output=True, cwd=base, timeout=10,
+                    )
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn("--save-dir must point to an existing directory", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertEqual(result.stdout, "")
+            self.assertEqual(list(base.iterdir()), [regular_file])
+            self.assertEqual(regular_file.read_text(encoding="utf-8"), "keep me")
+
+    def test_output_directory_with_unicode_keeps_legacy_save_status_readable(self):
+        with TemporaryDirectory() as base:
+            destination = Path(base) / "వైట్"
+            destination.mkdir()
+            with io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict", write_through=True) as stream:
+                with patch("sys.stdout", stream):
+                    report_pgn_save("saved PGN", directory=destination)
+                self.assertIn(b"Game saved to", stream.buffer.getvalue())
+                self.assertIn(b"\\u0c35", stream.buffer.getvalue())
+            saved, = destination.glob("*.pgn")
+            self.assertEqual(saved.read_text(encoding="utf-8"), "saved PGN\n")
