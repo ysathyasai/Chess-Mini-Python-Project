@@ -129,6 +129,7 @@ def display_help_menu():
     print("moves                     List legal moves in algebraic notation")
     print("offer draw                Ask the other player to agree to a draw")
     print("claim                     Claim a draw in the current position")
+    print("claim <move>              Claim a draw based on a specific intended move")
     print("q / e / exit              Quit without saving\n")
 
 
@@ -158,6 +159,7 @@ def get_move(board, *, on_save=None, render_board=None, redo_stack=None):
     while True:
         move_input = input("\nEnter your move: ").strip()
         command = move_input.lower()
+        words = move_input.split(maxsplit=1)
         if command in {"h", "help"}:
             display_help_menu()
         elif command in {"i", "ins", "instructions"}:
@@ -198,12 +200,26 @@ def get_move(board, *, on_save=None, render_board=None, redo_stack=None):
             if answer in {"y", "yes"}:
                 return AgreedDraw()
             print("\nDraw offer declined.\n")
-        elif command == "claim":
-            if board.is_fifty_moves():
+        elif words and words[0].lower() == "claim":
+            position = board
+            if len(words) == 2:
+                try:
+                    intended = board.parse_san(words[1])
+                except ValueError:
+                    intended = None
+                if not intended:
+                    print("\nName a legal move for the draw claim.\n")
+                    continue
+                position = board.copy()
+                position.push(intended)
+            if position.is_fifty_moves():
                 return chess.Outcome(chess.Termination.FIFTY_MOVES, None)
-            if board.is_repetition(3):
+            if position.is_repetition(3):
                 return chess.Outcome(chess.Termination.THREEFOLD_REPETITION, None)
-            print("\nNo draw can be claimed in this position.\n")
+            if len(words) == 2:
+                print("\nThat move would not allow a draw claim.\n")
+            else:
+                print("\nNo draw can be claimed in this position.\n")
         elif command == "save" and on_save is not None:
             on_save()
         elif command == "flip" and render_board is not None:

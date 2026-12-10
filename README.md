@@ -39,11 +39,12 @@ Enter moves in standard algebraic notation: `e4`, `Nf3`, `Nxf6`, `O-O` or `e8=Q`
 | `moves` | List legal moves in notation you can type back in |
 | `offer draw` | Ask the other player to accept a draw |
 | `claim` | Claim a draw based on the current position |
+| `claim <move>` | Claim a draw based on a particular legal move without playing it |
 | `q`, `e`, `exit` | Quit without writing another file |
 
 After one or more undos, repeat `redo` to restore moves in their original order. Entering a new legal move clears the redo list; it is not stored in snapshots.
 
-The game ends automatically on checkmate, stalemate, insufficient material, fivefold repetition, or 75 moves without a pawn move or capture. If the current position has already occurred three times, or both players have completed 50 moves since the last capture or pawn move, the player to move can type `claim` to end the game as a draw. The CLI does not support claims based on a move you have not played yet ([FIDE Articles 9.2–9.3](https://handbook.fide.com/chapter/E012023)).
+The game ends automatically on checkmate, stalemate, insufficient material, fivefold repetition, or 75 moves without a pawn move or capture. If the current position has already occurred three times, or both players have completed 50 moves since the last capture or pawn move, the player to move can type `claim` to end the game as a draw. If a specific legal move would meet either condition, name it after `claim` (for example, `claim Ng8`). The board and move list do not change. Unlike tournament procedure, this local game does not force the intended move or apply a clock penalty after a rejected claim ([FIDE Articles 9.2–9.5](https://handbook.fide.com/chapter/e012023)).
 
 For local play, type `offer draw` after both players have moved. The other player answers at the same terminal. A yes ends the game as a draw; a decline leaves the offerer to move. This is separate from a rules-based claim and does not implement tournament offer procedures.
 

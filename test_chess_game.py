@@ -527,3 +527,43 @@ class TerminalChessTests(unittest.TestCase):
             self.assertIsNone(board.outcome())
             saved, = (Path(folder) / "Chess_PGN").glob("*.pgn")
             self.assert_pgn_roundtrip(saved.read_text(encoding="utf-8"), board, "1/2-1/2")
+
+    def test_intended_repetition_claim_checks_only_the_named_move_and_keeps_pgn_unchanged(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        moves = "Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1"
+        with TemporaryDirectory() as folder:
+            completed = subprocess.run(
+                [sys.executable, str(script)],
+                input="\nOne\nTwo\n" + "\n".join(moves.split()) + "\nclaim a6\nclaim --\nclaim Qh4\n ClAiM\tNg8 \ny\n",
+                encoding="utf-8", capture_output=True, cwd=folder, timeout=10,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.stderr, "")
+            self.assertEqual(completed.stdout.count("That move would not allow a draw claim."), 1)
+            self.assertEqual(completed.stdout.count("Name a legal move for the draw claim."), 2)
+            self.assertIn("Draw claimed by threefold repetition.", completed.stdout)
+            saved, = (Path(folder) / "Chess_PGN").glob("*.pgn")
+            board = play(chess.Board(), moves)
+            self.assertTrue(board.can_claim_threefold_repetition())
+            self.assertFalse(board.is_repetition(3))
+            self.assert_pgn_roundtrip(saved.read_text(encoding="utf-8"), board, "1/2-1/2")
+
+    def test_intended_50_move_claim_rejects_pawn_move_and_does_not_push_named_move(self):
+        board = chess.Board("7k/8/8/8/8/8/PR6/K7 w - - 99 76")
+        before = board.fen()
+        with patch("builtins.input", side_effect=["claim a3", "claim Rb3"]), patch("sys.stdout", new=io.StringIO()) as printed:
+            outcome = get_move(board)
+        self.assertIn("That move would not allow a draw claim.", printed.getvalue())
+        self.assertEqual(outcome.termination, chess.Termination.FIFTY_MOVES)
+        self.assertEqual(board.fen(), before)
+        self.assertEqual(board.move_stack, [])
+        self.assert_pgn_roundtrip(generate_pgn(board, "One", "Two", outcome=outcome), board, "1/2-1/2")
+
+    def test_mating_intended_move_is_not_a_50_move_draw(self):
+        board = chess.Board("7k/5Q2/6K1/8/8/8/8/8 w - - 99 76")
+        with patch("builtins.input", side_effect=["claim Qg7#", "Qg7#"]), patch("sys.stdout", new=io.StringIO()) as printed:
+            move = get_move(board)
+        self.assertIn("That move would not allow a draw claim.", printed.getvalue())
+        self.assertEqual(board.halfmove_clock, 99)
+        board.push(move)
+        self.assertEqual(board.outcome().termination, chess.Termination.CHECKMATE)
