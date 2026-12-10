@@ -70,3 +70,7 @@ python -m unittest -v
 ```
 
 The [GitHub Actions workflow](.github/workflows/python-tests.yml) tests installation, command availability and the full suite on Linux (Python 3.8) and Windows (Python 3.12). The [tests](test_chess_game.py) cover moves and game endings, the same save/resume sequence shown above, invalid snapshots, temporary file failures and legacy terminal encodings.
+
+## Windows launcher (GUI branch)
+
+See [Windows launcher setup and verification](windows/README.md). The initial launcher runs the terminal game; GUI development is separate from main.

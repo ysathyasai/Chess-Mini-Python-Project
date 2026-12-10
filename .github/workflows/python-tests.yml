@@ -2,9 +2,9 @@ name: Python tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, GUI]
   push:
-    branches: [main]
+    branches: [main, GUI]
 
 permissions:
   contents: read
@@ -32,3 +32,6 @@ jobs:
       - run: python -m pip install .
       - run: terminal-chess --help
       - run: python -m unittest -v
+
+      - run: python windows/test_launcher.py
+        if: hashFiles('windows/test_launcher.py') != ''
