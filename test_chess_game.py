@@ -685,3 +685,37 @@ class TerminalChessTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertIn("Current turn: Black", completed.stdout)
         self.assertIn("Game exited", completed.stdout)
+
+    def test_pieces_lists_current_occupied_squares_after_capture_and_flip(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        with TemporaryDirectory() as folder:
+            completed = subprocess.run(
+                [sys.executable, str(script)],
+                input="\nOne\nTwo\ne4\nd5\nexd5\n PiEcEs \nflip\npieces\ne6\nq\n",
+                encoding="utf-8", capture_output=True, cwd=folder, timeout=10,
+            )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.stderr, "")
+        self.assertNotRegex(completed.stdout, MOVE_ERROR_PATTERN)
+        first, marker, second = completed.stdout.partition("Board view: Black.")
+        self.assertTrue(marker)
+        inventory = ("White king: e1.", "White pawns: a2, b2, c2, d2, d5, f2, g2, h2.",
+                     "Black king: e8.", "Black pawns: a7, b7, c7, e7, f7, g7, h7.")
+        for expected in inventory:
+            self.assertEqual(first.count(expected), 1)
+            self.assertEqual(second.count(expected), 1)
+        self.assertIn("Current turn: White", second)
+        self.assertIn("Game exited.", second)
+
+    def test_pieces_lists_promoted_type_and_does_not_play_a_move(self):
+        board = play(chess.Board("7k/P7/8/8/8/8/R7/K7 w - - 0 1"), "a8=N")
+        before = board.fen()
+        with patch("builtins.input", side_effect=["pieces", "Kh7"]), patch("sys.stdout", new=io.StringIO()) as printed:
+            move = get_move(board)
+        self.assertIn("White knight: a8.", printed.getvalue())
+        self.assertIn("White rook: a2.", printed.getvalue())
+        self.assertIn("Black king: h8.", printed.getvalue())
+        self.assertNotIn("White pawn", printed.getvalue())
+        self.assertEqual(move, chess.Move.from_uci("h8h7"))
+        self.assertEqual(board.fen(), before)
+        self.assertEqual(len(board.move_stack), 1)

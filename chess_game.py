@@ -126,6 +126,7 @@ def display_help_menu():
     print("c / clear                 Redraw the board")
     print("save                      Save current moves as PGN and keep playing")
     print("flip                      Switch between White and Black board views")
+    print("pieces                    List current pieces and their squares in plain text")
     print("history                   Show moves already played")
     print("moves                     List legal moves in algebraic notation")
     print("offer draw                Ask the other player to agree to a draw")
@@ -155,6 +156,19 @@ def display_board(board, *, clear=True, flipped=False, show_check=True):
         print(f"{color} king on {square} is in check.")
 
 
+def display_pieces(board):
+    print("\nPieces on the board:")
+    for color in (chess.WHITE, chess.BLACK):
+        side = "White" if color else "Black"
+        for piece_type in reversed(chess.PIECE_TYPES):
+            squares = sorted(chess.square_name(square) for square in board.pieces(piece_type, color))
+            if squares:
+                name = chess.piece_name(piece_type)
+                if len(squares) > 1:
+                    name += "s"
+                print(f"{side} {name}: {', '.join(squares)}.")
+
+
 def get_move(board, *, on_save=None, render_board=None, redo_stack=None):
     """Return a legal move, a draw outcome, or None after undo."""
     while True:
@@ -181,6 +195,8 @@ def get_move(board, *, on_save=None, render_board=None, redo_stack=None):
         elif command in {"exit", "q", "e"}:
             print("\nGame exited. Thanks for playing!\n")
             raise SystemExit(0)
+        elif command == "pieces":
+            display_pieces(board)
         elif command == "history":
             if board.move_stack:
                 print("\nMove history:")

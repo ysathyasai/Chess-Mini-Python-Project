@@ -39,6 +39,7 @@ Enter moves in standard algebraic notation: `e4`, `Nf3`, `Nxf6`, `O-O` or `e8=Q`
 | `c`, `clear` | Redraw the board |
 | `save` | Export the moves played so far and keep playing |
 | `flip` | Rotate the displayed board without changing the turn or coordinates |
+| `pieces` | List each side’s pieces and their squares without reading the grid |
 | `history` | Show numbered moves played so far without saving or changing turns |
 | `moves` | List legal moves in notation you can type back in |
 | `offer draw` | Ask the other player to accept a draw |
