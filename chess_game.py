@@ -196,15 +196,19 @@ def get_move(board, *, on_save=None, render_board=None, redo_stack=None):
         else:
             try:
                 move = board.parse_san(move_input)
-            except ValueError:
-                pass
+            except chess.InvalidMoveError:
+                print("\nInvalid move notation. Try e4, Nf3, or O-O.\n")
+            except chess.IllegalMoveError:
+                print("\nIllegal move in this position. Type moves to see your options.\n")
+            except chess.AmbiguousMoveError:
+                print("\nAmbiguous move. Add the starting file or rank, or type moves for exact notation.\n")
             else:
                 # The SAN parser also accepts null moves; those are not legal chess.
                 if move:
                     if redo_stack is not None:
                         redo_stack.clear()
                     return move
-            print("\nInvalid or illegal move. Try algebraic notation (e.g., e4, Nf3, O-O).\n")
+                print("\nPassing is not allowed. Type moves to see your options.\n")
 
 
 def generate_pgn(board, white_player, black_player, *, outcome=None, game_date=None):
