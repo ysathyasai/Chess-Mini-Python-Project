@@ -62,12 +62,15 @@ def main(resume=None):
         if flip:
             print(f"Board view: {'Black' if flipped else 'White'}.")
 
+    redo_stack = []
     redraw = False
     while (outcome := board.outcome()) is None:
         render_board(clear=redraw)
         redraw = True
         print(f"\nCurrent turn: {'White' if board.turn else 'Black'}")
-        move = get_move(board, on_save=save_snapshot, render_board=render_board)
+        move = get_move(
+            board, on_save=save_snapshot, render_board=render_board, redo_stack=redo_stack
+        )
         if isinstance(move, chess.Outcome):
             outcome = move
             break
@@ -108,6 +111,7 @@ def display_help_menu():
     print("h / help                  Show commands")
     print("i / ins / instructions    Show chess notation help")
     print("u / undo                  Undo the last move")
+    print("redo                      Restore the last undone move")
     print("c / clear                 Redraw the board")
     print("save                      Save current moves as PGN and keep playing")
     print("flip                      Switch between White and Black board views")
@@ -138,7 +142,7 @@ def display_board(board, *, clear=True, flipped=False, show_check=True):
         print(f"{color} king on {square} is in check.")
 
 
-def get_move(board, *, on_save=None, render_board=None):
+def get_move(board, *, on_save=None, render_board=None, redo_stack=None):
     """Return a legal move, a claimed draw outcome, or None after undo."""
     while True:
         move_input = input("\nEnter your move: ").strip()
@@ -149,10 +153,17 @@ def get_move(board, *, on_save=None, render_board=None):
             display_instructions()
         elif command in {"undo", "u"}:
             if board.move_stack:
-                board.pop()
+                undone = board.pop()
+                if redo_stack is not None:
+                    redo_stack.append(undone)
                 print("\nLast move undone!\n")
                 return None
             print("\nNo moves to undo!\n")
+        elif command == "redo":
+            if redo_stack:
+                print("\nMove restored.\n")
+                return redo_stack.pop()
+            print("\nNo moves to redo.\n")
         elif command in {"exit", "q", "e"}:
             print("\nGame exited. Thanks for playing!\n")
             raise SystemExit(0)
@@ -190,6 +201,8 @@ def get_move(board, *, on_save=None, render_board=None):
             else:
                 # The SAN parser also accepts null moves; those are not legal chess.
                 if move:
+                    if redo_stack is not None:
+                        redo_stack.clear()
                     return move
             print("\nInvalid or illegal move. Try algebraic notation (e.g., e4, Nf3, O-O).\n")
 

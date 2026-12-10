@@ -409,3 +409,29 @@ class TerminalChessTests(unittest.TestCase):
         self.assertNotIn("is in check.", after)
         self.assertIn("h g f e d c b a", after)
         self.assertTrue(after.endswith("Game exited. Thanks for playing!\n\n"))
+
+    def test_redo_restores_moves_in_order_and_new_move_clears_undone_line(self):
+        script = Path(__file__).with_name("chess_game.py").resolve()
+        with TemporaryDirectory() as folder:
+            completed = subprocess.run(
+                [sys.executable, str(script)],
+                input="\nOne\nTwo\nredo\ne4\ne5\nNf3\nundo\nundo\n ReDo \nredo\nhistory\nundo\nBc4\nredo\nhistory\nsave\nq\n",
+                encoding="utf-8", capture_output=True, cwd=folder, timeout=10,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.stderr, "")
+            self.assertNotIn("Invalid or illegal move", completed.stdout)
+            self.assertEqual(completed.stdout.count("No moves to redo."), 2)
+            self.assertEqual(completed.stdout.count("Move restored."), 2)
+            self.assertIn("1. e4 e5 2. Nf3", completed.stdout)
+            self.assertIn("1. e4 e5 2. Bc4", completed.stdout)
+            snapshot, = (Path(folder) / "Chess_PGN").glob("*.pgn")
+            self.assert_pgn_roundtrip(snapshot.read_text(encoding="utf-8"), play(chess.Board(), "e4 e5 Bc4"), "*")
+            resumed = subprocess.run(
+                [sys.executable, str(script), "--resume", str(snapshot)], input="redo\nq\n",
+                encoding="utf-8", capture_output=True, cwd=folder, timeout=10,
+            )
+            self.assertEqual(resumed.returncode, 0, resumed.stderr)
+            self.assertIn("No moves to redo.", resumed.stdout)
+            self.assertIn("Current turn: Black", resumed.stdout)
+            self.assertEqual(list(snapshot.parent.glob("*.pgn")), [snapshot])
